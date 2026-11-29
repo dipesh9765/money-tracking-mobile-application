@@ -1,5 +1,6 @@
 package com.expenseinterceptor.ui.scan
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,16 +14,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,32 +43,29 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanSmsScreen(viewModel: ScanViewModel, onClose: () -> Unit) {
   val uiState by viewModel.uiState.collectAsState()
   Scaffold(
     topBar = {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-      ) {
-        IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-        Text(
-          text = "Scan Old SMS",
-          style = MaterialTheme.typography.titleLarge,
-          fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(0.dp))
-      }
+      TopAppBar(
+        title = { Text("Scan Old SMS") },
+        navigationIcon = {
+          IconButton(onClick = onClose) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+          }
+        },
+      )
     }
   ) { paddingValues ->
     Column(
       modifier = Modifier.fillMaxSize().padding(paddingValues).padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium
       ) {
         Column(modifier = Modifier.padding(16.dp)) {
           Text(
@@ -124,21 +124,32 @@ fun ScanSmsScreen(viewModel: ScanViewModel, onClose: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold
           )
-          Button(
-            onClick = { viewModel.saveDetected() },
-            enabled = uiState.newCount > 0 && !uiState.saveInProgress
-          ) {
-            if (uiState.saveInProgress) {
-              CircularProgressIndicator(
-                modifier = Modifier.padding(end = 8.dp).height(18.dp),
-                strokeWidth = 2.dp
-              )
-            } else {
-              Icon(Icons.Default.Save, contentDescription = "Save")
-              Spacer(modifier = Modifier.width(6.dp))
+          if (uiState.newCount > 0) {
+            TextButton(
+              onClick = {
+                if (uiState.selected.size == uiState.newCount) viewModel.clearSelection()
+                else viewModel.selectAllNew()
+              }
+            ) {
+              Text(if (uiState.selected.size == uiState.newCount) "Clear" else "Select all new")
             }
-            Text("Save new")
           }
+        }
+        Button(
+          onClick = { viewModel.saveSelected() },
+          enabled = uiState.selected.isNotEmpty() && !uiState.saveInProgress,
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          if (uiState.saveInProgress) {
+            CircularProgressIndicator(
+              modifier = Modifier.padding(end = 8.dp).height(18.dp),
+              strokeWidth = 2.dp
+            )
+          }
+          Text(
+            if (uiState.selected.isEmpty()) "Add selected"
+            else "Add selected (${uiState.selected.size})"
+          )
         }
         uiState.saveResult?.let {
           Text(
@@ -156,7 +167,12 @@ fun ScanSmsScreen(viewModel: ScanViewModel, onClose: () -> Unit) {
             uiState.results,
             key = { "${it.sms.timestamp}-${it.sms.sender}-${it.sms.body.hashCode()}" }
           ) { item ->
-            ScanResultItem(item)
+            val key = (item.outcome as? ScanOutcome.Detected)?.dedupeKey
+            ScanResultItem(
+              item = item,
+              selected = key != null && key in uiState.selected,
+              onToggle = { key?.let(viewModel::toggle) }
+            )
           }
         }
       }
@@ -168,7 +184,7 @@ private val SCAN_TIME_FORMAT: DateTimeFormatter =
   DateTimeFormatter.ofPattern("dd MMM, hh:mm a", Locale.getDefault())
 
 @Composable
-private fun ScanResultItem(item: ScanItem) {
+private fun ScanResultItem(item: ScanItem, selected: Boolean, onToggle: () -> Unit) {
   val detected = item.outcome as? ScanOutcome.Detected
   val statusColor =
     if (detected != null && !detected.alreadySaved) {
@@ -189,33 +205,46 @@ private fun ScanResultItem(item: ScanItem) {
         }
     }
 
-  Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+  val canPick = detected != null && !detected.alreadySaved
+  Surface(
+    color =
+      if (selected) MaterialTheme.colorScheme.primaryContainer
+      else MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = MaterialTheme.shapes.medium,
+    modifier = if (canPick) Modifier.clickable(onClick = onToggle) else Modifier
+  ) {
+    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+      if (canPick) {
+        Checkbox(checked = selected, onCheckedChange = { onToggle() })
+        Spacer(modifier = Modifier.width(8.dp))
+      }
+      Column(modifier = Modifier.weight(1f)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+          Text(
+            text = item.sms.sender,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text =
+              SCAN_TIME_FORMAT.format(
+                Instant.ofEpochMilli(item.sms.timestamp).atZone(ZoneId.systemDefault())
+              ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
         Text(
-          text = item.sms.sender,
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.SemiBold,
-          maxLines = 1,
+          text = item.sms.body,
+          style = MaterialTheme.typography.bodyMedium,
+          maxLines = 4,
           overflow = TextOverflow.Ellipsis,
         )
-        Text(
-          text =
-            SCAN_TIME_FORMAT.format(
-              Instant.ofEpochMilli(item.sms.timestamp).atZone(ZoneId.systemDefault())
-            ),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(text = status, style = MaterialTheme.typography.bodySmall, color = statusColor)
       }
-      Text(
-        text = item.sms.body,
-        style = MaterialTheme.typography.bodyMedium,
-        maxLines = 4,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-      Text(text = status, style = MaterialTheme.typography.bodySmall, color = statusColor)
     }
   }
 }

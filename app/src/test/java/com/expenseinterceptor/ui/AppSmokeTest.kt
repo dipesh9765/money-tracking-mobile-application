@@ -2,13 +2,13 @@ package com.expenseinterceptor.ui
 
 import android.Manifest
 import android.app.Application
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.expenseinterceptor.ui.main.MainActivity
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -53,20 +53,38 @@ class AppSmokeTest {
 
   @Before fun setUp() = hilt.inject()
 
-  private fun tap(text: String) = compose.onNode(hasText(text) and hasClickAction()).performClick()
+  @Test
+  fun `home screen shows the empty state`() {
+    compose.onNodeWithText("Spent").assertExists()
+    compose.onNodeWithText("No transactions in this period").assertExists()
+    compose.onNodeWithText("Spent").assertExists()
+    compose.onNodeWithText("Search merchant, bank or category").assertExists()
+  }
 
   @Test
-  fun `home screen shows the empty state and both tabs work`() {
-    compose.onNodeWithText("Expense Interceptor").assertExists()
-    compose.onNodeWithText("No expenses yet").assertExists()
-    compose.onNodeWithText("Total Spent").assertExists()
+  fun `add transaction opens the form and refuses an empty amount`() {
+    compose.onNodeWithContentDescription("Add transaction").performClick()
+    compose.onNodeWithText("Save expense").performSemanticsAction(SemanticsActions.OnClick)
+    compose.onNodeWithText("Please enter a valid amount").assertExists()
+  }
 
-    tap("Dashboard")
-    compose.onNodeWithText("Time scale").assertExists()
-    compose.onNodeWithText("Transaction type").assertExists()
+  @Test
+  fun `backup screen offers a folder and a restore, and back returns to the list`() {
+    compose.onNodeWithContentDescription("More options").performClick()
+    compose.onNodeWithText("Backup & restore").performClick()
+    compose.onNodeWithText("Choose folder").assertExists()
+    compose.onNodeWithText("Restore from file").assertExists()
+    compose.onNodeWithText("Back up now").assertExists()
+    compose.onNodeWithContentDescription("Back").performClick()
+    compose.onNodeWithText("Spent").assertExists()
+  }
 
-    tap("Transactions")
-    compose.onNodeWithText("Total Spent").assertExists()
+  @Test
+  fun `share offers each format as a row`() {
+    compose.onNodeWithContentDescription("Share or export").performClick()
+    listOf("Formatted text", "CSV file", "Excel (.xlsx)", "PDF file").forEach {
+      compose.onNodeWithText(it).assertExists()
+    }
   }
 
   @Test
@@ -77,7 +95,7 @@ class AppSmokeTest {
     compose.onNodeWithText("HDFCBK").assertIsDisplayed()
     compose.onNodeWithText("Reset to defaults").assertExists()
     compose.onNodeWithContentDescription("Back").performClick()
-    compose.onNodeWithText("No expenses yet").assertExists()
+    compose.onNodeWithText("No transactions in this period").assertExists()
   }
 
   @Test

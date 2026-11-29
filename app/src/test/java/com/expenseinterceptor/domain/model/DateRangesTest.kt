@@ -24,6 +24,30 @@ class DateRangesTest {
   }
 
   @Test
+  fun `shifting a month moves whole calendar months across a year end`() {
+    val march = ranges.currentMonth()
+    assertEquals(ranges.month(YearMonth.of(2026, 2)), ranges.shiftMonth(march, -1))
+    assertEquals(ranges.month(YearMonth.of(2026, 4)), ranges.shiftMonth(march, 1))
+    assertEquals(ranges.month(YearMonth.of(2025, 12)), ranges.shiftMonth(march, -3))
+    // a custom range moves from the month of its first day
+    val custom = ranges.spanningDays(TestTime.millis(2026, 3, 10), TestTime.millis(2026, 3, 20))
+    assertEquals(ranges.month(YearMonth.of(2026, 4)), ranges.shiftMonth(custom, 1))
+  }
+
+  @Test
+  fun `a whole month is titled by name and anything else by its dates`() {
+    val saved = Locale.getDefault()
+    Locale.setDefault(Locale.ENGLISH)
+    try {
+      assertEquals("March 2026", ranges.title(ranges.currentMonth()))
+      val custom = ranges.spanningDays(TestTime.millis(2026, 3, 10), TestTime.millis(2026, 3, 20))
+      assertEquals(ranges.label(custom), ranges.title(custom))
+    } finally {
+      Locale.setDefault(saved)
+    }
+  }
+
+  @Test
   fun `first instant of the next month is outside and the last millisecond is inside`() {
     val march = ranges.currentMonth()
     assertTrue(march.endExclusiveMillis - 1 in march)

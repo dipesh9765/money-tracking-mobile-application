@@ -7,7 +7,12 @@ import com.expenseinterceptor.domain.model.DateRange
 import com.expenseinterceptor.domain.model.DateRanges
 import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
+import com.expenseinterceptor.domain.port.BackupScheduler
+import com.expenseinterceptor.domain.port.BackupSettings
+import com.expenseinterceptor.domain.port.BackupSink
+import com.expenseinterceptor.domain.port.BackupState
 import com.expenseinterceptor.domain.port.DetectedTransaction
 import com.expenseinterceptor.domain.port.ExpenseNotifier
 import com.expenseinterceptor.domain.port.ExportFileStore
@@ -54,6 +59,8 @@ fun expense(
   title: String? = null,
   dedupeKey: String? = null,
   id: Long = 0,
+  share: Share = Share.MINE,
+  myShare: String? = null,
 ) =
   Expense(
     id = id,
@@ -65,6 +72,8 @@ fun expense(
     bank = bank,
     title = title,
     dedupeKey = dedupeKey,
+    share = share,
+    myShare = myShare?.let { Money.parse(it) },
   )
 
 /** In-memory repository with the same duplicate rules as the Room implementation. */
@@ -88,6 +97,9 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     }
 
   override suspend fun list(range: DateRange): List<Expense> = observe(range).first()
+
+  override fun observeOwed(): Flow<Money> =
+    rows.map { list -> list.fold(Money.ZERO) { sum, e -> sum + e.owed } }
 
   override suspend fun save(expense: Expense): SaveResult {
     failWith?.let { throw it }
@@ -148,6 +160,42 @@ class FakeSenderSettings(initial: List<String> = listOf("HDFCBK", "IDFCFB")) : S
 
   override fun resetToDefaults() {
     _senders.value = listOf("HDFCBK")
+  }
+}
+
+class FakeBackupSettings(folder: String? = null) : BackupSettings {
+  private val _state = MutableStateFlow(BackupState(folderUri = folder))
+  override val state: StateFlow<BackupState> = _state.asStateFlow()
+
+  override fun setFolder(uri: String) {
+    _state.value = _state.value.copy(folderUri = uri)
+  }
+
+  override fun record(backedUpAt: Long?, message: String) {
+    _state.value =
+      _state.value.copy(
+        lastBackupMillis = backedUpAt ?: _state.value.lastBackupMillis,
+        message = message
+      )
+  }
+}
+
+/** Keeps what was written per file name, or fails the way a revoked folder grant does. */
+class FakeBackupSink : BackupSink {
+  val files = mutableMapOf<String, ByteArray>()
+  var failWith: Exception? = null
+
+  override fun write(folderUri: String, fileName: String, writer: (OutputStream) -> Unit) {
+    failWith?.let { throw it }
+    files[fileName] = ByteArrayOutputStream().also(writer).toByteArray()
+  }
+}
+
+class FakeBackupScheduler : BackupScheduler {
+  var calls = 0
+
+  override fun ensureScheduled() {
+    calls++
   }
 }
 

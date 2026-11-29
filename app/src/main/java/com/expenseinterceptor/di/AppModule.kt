@@ -22,7 +22,11 @@ object AppModule {
   @Singleton
   fun provideExpenseDatabase(@ApplicationContext context: Context): ExpenseDatabase =
     Room.databaseBuilder(context, ExpenseDatabase::class.java, ExpenseDatabase.DATABASE_NAME)
-      .addMigrations(ExpenseDatabase.MIGRATION_1_2, ExpenseDatabase.MIGRATION_2_3)
+      .addMigrations(
+        ExpenseDatabase.MIGRATION_1_2,
+        ExpenseDatabase.MIGRATION_2_3,
+        ExpenseDatabase.MIGRATION_3_4,
+      )
       .build()
 
   @Provides fun provideExpenseDao(database: ExpenseDatabase): ExpenseDao = database.expenseDao()

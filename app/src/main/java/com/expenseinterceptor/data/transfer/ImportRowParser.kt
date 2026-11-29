@@ -3,6 +3,7 @@ package com.expenseinterceptor.data.transfer
 import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
 import java.time.LocalDate
 import java.time.LocalTime
@@ -19,6 +20,8 @@ data class RawRow(
   val title: String,
   val bank: String = "",
   val type: String = "",
+  val share: String = "",
+  val myShare: String = "",
 )
 
 /**
@@ -50,15 +53,32 @@ class ImportRowParser(private val zone: ZoneId) {
         ?: return Result.Failed("Row $rowNumber: invalid amount '${row.amount.take(SHOWN)}'")
 
     val timestamp = date.atTime(time).atZone(zone).toInstant().toEpochMilli()
+    return build(rowNumber, row, amount, timestamp)
+  }
+
+  private fun build(rowNumber: Int, row: RawRow, amount: Money, timestamp: Long): Result {
+    val type = TransactionType.fromText(row.type.trim())
+    // A kind that does not fit the direction (a lent credit) is read as an ordinary transaction.
+    val share = Share.fromText(row.share).takeIf { it.allowedFor(type) } ?: Share.MINE
+    val myShare =
+      if (share == Share.SPLIT) {
+        Share.parseOwnPart(row.myShare, amount)
+          ?: return Result.Failed("Row $rowNumber: invalid share '${row.myShare.take(SHOWN)}'")
+      } else {
+        null
+      }
+
     return Result.Ok(
       Expense(
         amount = amount,
         merchant = clean(row.merchant).ifBlank { "Unknown" },
         category = clean(row.category).ifBlank { ExpenseCategory.OTHER.displayName },
         timestamp = timestamp,
-        type = TransactionType.fromText(row.type.trim()),
+        type = type,
         bank = clean(row.bank).ifBlank { Expense.UNKNOWN_BANK },
         title = clean(row.title).ifBlank { null },
+        share = share,
+        myShare = myShare,
       )
     )
   }

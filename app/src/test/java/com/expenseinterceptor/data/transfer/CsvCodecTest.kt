@@ -1,6 +1,7 @@
 package com.expenseinterceptor.data.transfer
 
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.support.TestTime
 import com.expenseinterceptor.support.expense
@@ -8,6 +9,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +57,37 @@ class CsvCodecTest {
       assertEquals(a.bank, b.bank)
       assertEquals(a.title, b.title)
     }
+  }
+
+  @Test
+  fun `how a transaction counts survives a round trip`() {
+    val rows =
+      listOf(
+        expense("1000.00", "RENT", share = Share.SPLIT, myShare = "250.00"),
+        expense("500.00", "RAHUL", share = Share.LENT),
+        expense("300.00", "RAHUL", type = TransactionType.CREDIT, share = Share.REPAYMENT),
+      )
+    val parsed = read(write(*rows.toTypedArray()))
+
+    assertTrue(parsed.errors.isEmpty())
+    assertEquals(listOf(Share.SPLIT, Share.LENT, Share.REPAYMENT), parsed.expenses.map { it.share })
+    assertEquals(Money.parse("250.00"), parsed.expenses[0].myShare)
+    assertNull(parsed.expenses[1].myShare)
+  }
+
+  @Test
+  fun `a split without a valid part is reported and a kind that does not fit the direction is ignored`() {
+    val header = "Date,Time,Amount,Category,Merchant,Title,Bank,Type,Share,MyShare\r\n"
+    val parsed =
+      read(
+        header +
+          "2026-03-10,10:00:00,100.00,Food,A,,HDFCBK,DEBIT,SPLIT,150.00\r\n" +
+          "2026-03-10,11:00:00,100.00,Food,B,,HDFCBK,CREDIT,LENT,\r\n"
+      )
+
+    assertEquals(1, parsed.errors.size)
+    assertTrue(parsed.errors.single().startsWith("Row 2: invalid share"))
+    assertEquals(Share.MINE, parsed.expenses.single().share) // a lent credit is just a credit
   }
 
   @Test

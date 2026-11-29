@@ -8,16 +8,16 @@
 [![Hilt](https://img.shields.io/badge/DI-Hilt-34A853)](https://dagger.dev/hilt/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A bank texts you "Rs.1,234.50 debited from A/c XX1234 at BIG BAZAAR". The app recognises it, posts a notification, and a tap opens a small dialog with amount, merchant and bank already filled in. Pick a category, save. The same engine can backfill months of old messages, show charts, and import/export CSV, Excel and PDF.
+A bank texts you "Rs.1,234.50 debited from A/c XX1234 at BIG BAZAAR". The app recognises it, posts a notification, and a tap opens a small dialog with amount, merchant and bank already filled in. Pick a category, save. The same engine can backfill months of old messages and import/export CSV, Excel and PDF.
 
 ## Why it is interesting
 
 - **The parser is the product, and it is tested like one.** [`SmsParser`](app/src/main/java/com/expenseinterceptor/domain/sms/SmsParser.kt) is pure Kotlin with 16 table-driven tests. It understands Indian amount formats (`Rs.1234.56`, `1,23,456.00`, `₹`), ignores OTPs and offers, never mistakes an available balance for the amount, and classifies UPI messages that say *"debited ... credited to MERCHANT"* as debits. [The rules are written down](ARCHITECTURE.md#how-an-sms-becomes-an-expense).
 - **Money is integer paise.** `Double` rounding drift cannot appear in totals; a `Money` value class does the arithmetic ([ADR 0001](docs/adr/0001-money-as-integer-paise.md)).
-- **Privacy is enforced by tests, not just promised.** A build fails if the manifest gains `INTERNET`, backup is switched on, an HTTP library appears, or code logs through `Log.d`/`println`. Notifications are private on the lock screen. See [PRIVACY.md](PRIVACY.md).
+- **Privacy is enforced by tests, not just promised.** A build fails if the manifest gains `INTERNET`, the backup rules include more than the database and sender list, an HTTP library appears, or code logs through `Log.d`/`println`. Notifications are private on the lock screen. See [PRIVACY.md](PRIVACY.md).
 - **No duplicates.** Live SMS, inbox rescans and file imports all converge on the same rows through a message fingerprint and a content check ([ADR 0003](docs/adr/0003-sms-dedupe-key.md)).
 - **Lossless data portability.** CSV and Excel exports include bank and direction and re-import identically; CSV output is hardened against spreadsheet formula injection from hostile SMS text.
-- **Real engineering around it.** Layered architecture with ports and use cases, Hilt, Room with exported schemas and tested migrations, 143 tests, detekt with an empty baseline, Android Lint, ktfmt, a coverage gate, R8, and CI.
+- **Tooling and CI.** Layered architecture with ports and use cases, Hilt, Room with exported schemas and tested migrations, 160 tests, detekt with an empty baseline, Android Lint, ktfmt, a coverage gate, R8, and CI.
 
 ## Features
 
@@ -26,9 +26,10 @@ A bank texts you "Rs.1,234.50 debited from A/c XX1234 at BIG BAZAAR". The app re
 | Interception | Receiver for incoming bank SMS; long messages sent in several parts are joined before parsing |
 | Quick categorise | Notification opens a transparent dialog, prefilled; handles several notifications in a row |
 | Bank senders | Add or remove the sender ids you trust in the app (no source edits). Defaults cover common Indian banks |
-| Transactions | Date range, swipe to delete with undo, tap to edit category, bank and direction, totals for spent and received |
-| Dashboard | Bar, line and pie charts (Vico + Canvas); filter by category, bank, debit/credit; daily, weekly (Mon-Sun), monthly buckets |
-| Scan old SMS | Backfill a date range from the inbox; shows which messages are new and which are already saved |
+| Transactions | Date range, search by merchant, title, bank or category (totals follow the search), add a transaction by hand from the top bar, swipe to delete with undo, tap to edit merchant, title, category, bank and direction, totals for spent and received |
+| Shared and lent money | Mark a payment as Split (you enter your part) or Lent, and a credit as Repayment. Only your part counts as spent, a repayment is not income, and the summary shows what is owed to you across all dates |
+| Scan old SMS | Backfill a date range from the inbox; shows which messages are new and which are already saved, and adds only the ones you tick |
+| Backup | Android backup of the database, plus a daily CSV to a folder you choose (not Google Drive); restore from that file after a reinstall |
 | Export | Formatted text, CSV, Excel (.xlsx), PDF through the share sheet; files are deleted after a day |
 | Import | CSV or Excel, duplicate-safe, row-level error report, 5 MB / 50,000 row limits |
 
@@ -42,8 +43,8 @@ flowchart LR
     Handle --> Notifier[ExpenseNotifier port]
     Notifier --> Tap[Notification tap]
     Tap --> QuickAdd[QuickAdd<br/>ViewModel]
-    UI[Compose UI] --> VMs[Transactions · Dashboard<br/>Transfer · Scan · Senders]
-    VMs --> UseCases[ScanSmsInbox · SaveScanned<br/>DashboardCalculator]
+    UI[Compose UI] --> VMs[Transactions · Transfer<br/>Scan · Senders]
+    VMs --> UseCases[ScanSmsInbox · SaveScanned]
     VMs --> Repo[ExpenseRepository port]
     QuickAdd --> Repo
     UseCases --> Repo
@@ -110,7 +111,7 @@ There is no `INTERNET` permission; CI fails if one appears.
 
 | Area | What is in place |
 | :-- | :-- |
-| Tests | 143 tests: parser tables, money, date ranges (including DST and zones), dashboard maths, CSV/Excel round trips and error paths, use cases, every view model (Turbine), Room against real SQLite, **v1→v3 and v2→v3 migrations**, the receiver driven by real SMS PDUs, and a smoke test that boots the real activity with the real Hilt graph |
+| Tests | 160 tests: parser tables, money, date ranges (including DST and zones), CSV/Excel round trips and error paths, use cases, every view model (Turbine), Room against real SQLite, **v1→v4 and v2→v4 migrations**, the receiver driven by real SMS PDUs, and a smoke test that boots the real activity with the real Hilt graph |
 | Mutation spot check | Breaking the formula guard or the debit/credit order fails 14 tests |
 | Coverage | Kover, 79.4% of non-UI lines, 75% enforced in CI |
 | Static analysis | ktfmt (Spotless), detekt with **no baseline**, Android Lint with `abortOnError` |
@@ -124,7 +125,7 @@ There is no `INTERNET` permission; CI fails if one appears.
 - Parsing is heuristic and tuned for Indian bank formats. A new bank format may need a parser rule; add a row to `SmsParserTest` first.
 - Two byte-identical SMS on the same UTC day collapse into one expense (see ADR 0003). Real bank messages carry balances or references, which makes this rare.
 - The database is not encrypted (ADR 0002). Anyone with the unlocked device or root can read it.
-- Backups are off by design: use Export to move data between phones.
+- Backups: Android backup is on for the database and sender list, and a daily CSV goes to a folder you choose, not a Drive folder ([ADR 0005](docs/adr/0005-backups.md)). The CSV does not carry the SMS text.
 - The time zone is read at launch.
 
 ## Roadmap

@@ -38,6 +38,23 @@ class DateRanges @Inject constructor(private val clock: Clock, private val zone:
       endExclusiveMillis = startOfDay(month.plusMonths(1).atDay(1)),
     )
 
+  /** The same calendar month as [range]'s first day, moved by [delta] months. */
+  fun shiftMonth(range: DateRange, delta: Int): DateRange =
+    month(
+      YearMonth.from(Instant.ofEpochMilli(range.startMillis).atZone(zone))
+        .plusMonths(delta.toLong())
+    )
+
+  /** "March 2026" for a whole calendar month, otherwise the same text as [label]. */
+  fun title(range: DateRange): String {
+    val month = YearMonth.from(Instant.ofEpochMilli(range.startMillis).atZone(zone))
+    return if (range == month(month)) {
+      month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+    } else {
+      label(range)
+    }
+  }
+
   /** The whole local day containing [timestamp]. */
   fun dayOf(timestamp: Long): DateRange {
     val date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()

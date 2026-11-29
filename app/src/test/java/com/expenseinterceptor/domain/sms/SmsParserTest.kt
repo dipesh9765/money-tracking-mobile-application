@@ -149,6 +149,92 @@ class SmsParserTest {
   }
 
   @Test
+  fun `deducted and charged are debits`() {
+    val deducted = parsed("VM-HDFCBK-S", "Rs.250.00 deducted from A/c XX1234 at SWIGGY on 01-03")
+    assertEquals(TransactionType.DEBIT, deducted.type)
+    assertEquals(Money.parse("250.00"), deducted.amount)
+    assertEquals("SWIGGY", deducted.merchant)
+    val charged = parsed("VM-HDFCBK-S", "INR 199.00 charged on card XX1234 at NETFLIX on 01-03")
+    assertEquals(TransactionType.DEBIT, charged.type)
+    assertEquals("NETFLIX", charged.merchant)
+  }
+
+  // Layouts modelled on how large Indian banks word UPI and card alerts. They are written from the
+  // known wording, not copied from real messages; add real ones here when a bank is misread.
+  @Test
+  fun `common bank layouts give amount, direction and merchant`() {
+    data class Case(
+      val body: String,
+      val amount: String,
+      val type: TransactionType,
+      val who: String
+    )
+    val cases =
+      listOf(
+        Case(
+          "Sent Rs.500.00 From HDFC Bank A/C *1234 To SWIGGY On 01/03/26 Ref 123456789 Not You? Call 1800",
+          "500.00",
+          TransactionType.DEBIT,
+          "SWIGGY"
+        ),
+        Case(
+          "Rs.5000.00 credited to HDFC Bank A/c XX1234 on 01-03-26 from VPA rahul@okhdfc (UPI 123)",
+          "5000.00",
+          TransactionType.CREDIT,
+          "rahul@okhdfc"
+        ),
+        Case(
+          "Dear UPI user A/C X1234 debited by 500.0 on date 01Mar26 trf to SWIGGY Refno 123456789. If not u? call 1800",
+          "500.00",
+          TransactionType.DEBIT,
+          "SWIGGY"
+        ),
+        Case(
+          "Dear SBI User, your A/c X1234-debited by Rs.500 on 01Mar26 transfer to BIG BAZAAR Ref No 123",
+          "500.00",
+          TransactionType.DEBIT,
+          "BIG BAZAAR"
+        ),
+        Case(
+          "ICICI Bank Acct XX123 debited for Rs 500.00 on 01-Mar-26; SWIGGY credited. UPI:123456789.",
+          "500.00",
+          TransactionType.DEBIT,
+          "SWIGGY"
+        ),
+        Case(
+          "INR 500.00 debited from A/c no. XX1234 on 01-03-26 12:00:00 UPI/P2M/123456789/SWIGGY. Not you? SMS BLOCK",
+          "500.00",
+          TransactionType.DEBIT,
+          "SWIGGY"
+        ),
+        Case(
+          "Sent Rs.500.00 from Kotak Bank AC X1234 to merchant@upi on 01-03-26.UPI Ref 123.",
+          "500.00",
+          TransactionType.DEBIT,
+          "merchant@upi"
+        ),
+        Case(
+          "Rs 1,200.00 spent on HDFC Bank Card x1234 at AMAZON on 01-03-26",
+          "1200.00",
+          TransactionType.DEBIT,
+          "AMAZON"
+        ),
+        Case(
+          "Your A/c XX1234 is credited with INR 50,000.00 on 01-03-26 by ACME CORP. Avl Bal INR 60,000.00",
+          "50000.00",
+          TransactionType.CREDIT,
+          "ACME CORP"
+        ),
+      )
+    cases.forEach { c ->
+      val tx = parsed("VM-HDFCBK-S", c.body)
+      assertEquals(c.body, Money.parse(c.amount), tx.amount)
+      assertEquals(c.body, c.type, tx.type)
+      assertEquals(c.body, c.who, tx.merchant)
+    }
+  }
+
+  @Test
   fun `credit merchant is the sender of the money`() {
     assertEquals(
       "RAHUL KUMAR",

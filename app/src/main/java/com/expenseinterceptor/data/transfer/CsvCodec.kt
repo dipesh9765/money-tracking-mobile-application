@@ -15,8 +15,8 @@ import javax.inject.Inject
  *
  * Writing neutralises spreadsheet formulas (see [SpreadsheetSafety]) and prefixes a UTF-8 byte
  * order mark so Excel shows non-ASCII merchants correctly. Reading handles quoted fields that
- * contain commas, quotes and line breaks, and accepts both the current 8-column layout and the
- * older 6-column files.
+ * contain commas, quotes and line breaks, and accepts the current 10-column layout and the older 6-
+ * and 8-column files.
  */
 class CsvCodec @Inject constructor(private val zone: ZoneId) {
 
@@ -39,6 +39,8 @@ class CsvCodec @Inject constructor(private val zone: ZoneId) {
           SpreadsheetSafety.neutralize(e.title.orEmpty()),
           SpreadsheetSafety.neutralize(e.bank),
           e.type.name,
+          e.share.name,
+          e.myShare?.toPlainString().orEmpty(),
         )
       writer.write(fields.joinToString(",") { quote(it) } + CRLF)
     }
@@ -82,6 +84,8 @@ class CsvCodec @Inject constructor(private val zone: ZoneId) {
       title = fields[Col.TITLE],
       bank = fields.getOrElse(Col.BANK) { "" },
       type = fields.getOrElse(Col.TYPE) { "" },
+      share = fields.getOrElse(Col.SHARE) { "" },
+      myShare = fields.getOrElse(Col.MY_SHARE) { "" },
     )
 
   private fun hasExpectedHeader(header: List<String>): Boolean {

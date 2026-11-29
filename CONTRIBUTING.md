@@ -20,7 +20,7 @@ Run what CI runs:
 - Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `build:`).
 - Keep `domain/` free of `android.*` imports. Reach storage, the SMS inbox, notifications and files through the ports in `domain/port` and `domain/repository`.
 - **New bank format?** Add a row to `SmsParserTest` that fails first, then adjust `SmsParser`. Use realistic text with the account digits and references replaced.
-- Money is `Money` (integer paise). Never use `Double` for amounts; `toDouble()` is for chart coordinates only.
+- Money is `Money` (integer paise). Never use `Double` for amounts; `toDouble()` is for Excel number cells only.
 - Never call `Clock`-free time APIs (`System.currentTimeMillis()`, `Calendar.getInstance()`) in code that decides a date; use the injected `Clock`/`DateRanges`.
 - New screens get a view model with one state object and a `Channel` of events.
 - Database changes need a Room migration, a case in `RoomTest`, and the new exported schema committed in `app/schemas`.

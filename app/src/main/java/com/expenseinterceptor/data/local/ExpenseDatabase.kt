@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** Room database for storing expenses. Schemas are exported to `app/schemas`. */
-@Database(entities = [ExpenseEntity::class], version = 3, exportSchema = true)
+@Database(entities = [ExpenseEntity::class], version = 4, exportSchema = true)
 abstract class ExpenseDatabase : RoomDatabase() {
 
   abstract fun expenseDao(): ExpenseDao
@@ -22,6 +22,15 @@ abstract class ExpenseDatabase : RoomDatabase() {
           db.execSQL(
             "ALTER TABLE expenses ADD COLUMN transactionType TEXT NOT NULL DEFAULT 'DEBIT'"
           )
+        }
+      }
+
+    /** Adds how a transaction counts (mine, split, lent, repayment) and the user's split part. */
+    val MIGRATION_3_4 =
+      object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE expenses ADD COLUMN share TEXT NOT NULL DEFAULT 'MINE'")
+          db.execSQL("ALTER TABLE expenses ADD COLUMN myShareMinor INTEGER")
         }
       }
 

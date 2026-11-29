@@ -8,7 +8,7 @@ Amounts were stored in Room as `REAL` (a `Double`) and summed with `sumOf`. Bina
 ## Decision
 - Persist `amountMinor INTEGER` (paise). Domain code uses a `Money` value class over `Long` with exact `+`, `-`, comparison and formatting.
 - Text in is parsed with `BigDecimal` (`Money.parse`), rounding half-up at two decimals and rejecting negatives, exponents and anything above ₹10^11, so a hostile SMS or file cannot overflow a sum.
-- `Money.toDouble()` exists only for chart coordinates and is documented as display-only.
+- `Money.toDouble()` exists only for Excel number cells and is documented as never used for arithmetic.
 - Migration 2→3 converts with `CAST(ROUND(amount * 100) AS INTEGER)`; the test feeds it `0.1 + 0.2` and expects 30 paise.
 
 ## Consequences

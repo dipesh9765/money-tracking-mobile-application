@@ -84,16 +84,19 @@ class SmsParser @Inject constructor() {
 
   /** First currency-marked amount that is not a balance, limit or due figure. */
   fun extractAmount(text: String): Money? =
-    AMOUNT.findAll(text)
+    (AMOUNT.findAll(text) + AMOUNT_BARE.findAll(text))
       .filterNot { match -> NOT_THE_TRANSACTION.containsMatchIn(leadIn(text, match.range.first)) }
       .firstNotNullOfOrNull { match -> Money.parse(match.groupValues[1]) }
       ?.takeIf { it.isPositive }
 
   fun extractMerchant(text: String, type: TransactionType): String {
-    val pattern = if (type == TransactionType.CREDIT) CREDIT_MERCHANT else DEBIT_MERCHANT
-    return pattern
-      .findAll(text)
-      .map { it.groupValues[1].trim().take(MAX_MERCHANT_LENGTH) }
+    val patterns =
+      if (type == TransactionType.CREDIT) listOf(CREDIT_MERCHANT)
+      else listOf(DEBIT_MERCHANT, UPI_REFERENCE, PAYEE_CREDITED)
+    return patterns
+      .asSequence()
+      .flatMap { it.findAll(text) }
+      .map { VPA_LABEL.replace(it.groupValues[1].trim(), "").take(MAX_MERCHANT_LENGTH) }
       .firstOrNull { candidate ->
         candidate.length >= MIN_MERCHANT_LENGTH && !NOT_A_MERCHANT.containsMatchIn(candidate)
       } ?: UNKNOWN_MERCHANT
@@ -138,7 +141,7 @@ class SmsParser @Inject constructor() {
     private val CARD_PRODUCT = Regex("""\b(credit|debit|cr|dr)\s+card\b""", RegexOption.IGNORE_CASE)
     private val DEBIT_WORDS =
       Regex(
-        """\b(debited|debit|spent|paid|purchase|withdrawn|withdrawal|sent|payment|dr)\b""",
+        """\b(debited|debit|spent|paid|purchase|withdrawn|withdrawal|sent|payment|deducted|charged|dr)\b""",
         RegexOption.IGNORE_CASE,
       )
     private val CREDIT_WORDS =
@@ -150,6 +153,13 @@ class SmsParser @Inject constructor() {
     // Digits with any grouping, so 1234.56, 1,234.56 and the Indian 1,23,456.00 all parse in full.
     private val AMOUNT =
       Regex("""(?:Rs\.?|INR|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+
+    // SBI writes "debited by 500.0" with no currency marker.
+    private val AMOUNT_BARE =
+      Regex(
+        """\b(?:debited|credited)\s+(?:by|for|with)\s+([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+        RegexOption.IGNORE_CASE
+      )
     private val NOT_THE_TRANSACTION =
       Regex(
         """\b(avl|avail\w*|bal\w*|limit|outstanding|total due|min(?:imum)? due|available)\b[^0-9]*$""",
@@ -157,7 +167,7 @@ class SmsParser @Inject constructor() {
       )
 
     private const val MERCHANT_STOP =
-      """(?=\s+(?:on|ref|upi|via|avl|bal|using|from|date|txn|if|not|call)\b|[.,;(]|$)"""
+      """(?=\s+(?:on|ref\w*|upi|via|avl|bal|using|from|date|txn|if|not|call)\b|[.,;(]|$)"""
     private const val MERCHANT_BODY = """([A-Za-z0-9@_&' -][A-Za-z0-9@._&' -]*?)"""
     private val DEBIT_MERCHANT =
       Regex(
@@ -169,7 +179,13 @@ class SmsParser @Inject constructor() {
         """(?:\bfrom|\bby|\bVPA|\binfo[:-])\s+$MERCHANT_BODY$MERCHANT_STOP""",
         RegexOption.IGNORE_CASE
       )
+    // Axis: "UPI/P2M/123456789/SWIGGY". ICICI: "debited for Rs 500; SWIGGY credited."
+    private val UPI_REFERENCE =
+      Regex("""UPI/P2[AM]/\d+/$MERCHANT_BODY(?=[.,;(/]|$)""", RegexOption.IGNORE_CASE)
+    private val PAYEE_CREDITED =
+      Regex(""";\s*$MERCHANT_BODY\s+credited\b""", RegexOption.IGNORE_CASE)
+    private val VPA_LABEL = Regex("""^VPA\s+""", RegexOption.IGNORE_CASE)
     private val NOT_A_MERCHANT =
-      Regex("""^(your|you|a/?c|ac|account|xx|x+\d|card|the|us)\b""", RegexOption.IGNORE_CASE)
+      Regex("""^(your|you|a/?c|ac|account|xx|x+\d|card|the|us|rs|inr)\b""", RegexOption.IGNORE_CASE)
   }
 }

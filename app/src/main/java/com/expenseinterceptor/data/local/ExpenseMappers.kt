@@ -2,6 +2,7 @@ package com.expenseinterceptor.data.local
 
 import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
 
 fun ExpenseEntity.toDomain(): Expense =
@@ -16,6 +17,8 @@ fun ExpenseEntity.toDomain(): Expense =
     title = title,
     originalSms = originalSms,
     dedupeKey = dedupeKey,
+    share = Share.fromText(share),
+    myShare = myShareMinor?.let(Money::ofMinor),
   )
 
 fun Expense.toEntity(): ExpenseEntity =
@@ -30,4 +33,6 @@ fun Expense.toEntity(): ExpenseEntity =
     bank = bank,
     transactionType = type.name,
     dedupeKey = dedupeKey,
+    share = share.name,
+    myShareMinor = myShare?.minor,
   )

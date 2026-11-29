@@ -1,5 +1,8 @@
 package com.expenseinterceptor.di
 
+import com.expenseinterceptor.data.backup.AndroidBackupScheduler
+import com.expenseinterceptor.data.backup.ContentResolverBackupSink
+import com.expenseinterceptor.data.backup.SharedPrefsBackupSettings
 import com.expenseinterceptor.data.repository.RoomExpenseRepository
 import com.expenseinterceptor.data.settings.SharedPrefsSenderSettings
 import com.expenseinterceptor.data.sms.ContentResolverSmsInbox
@@ -7,6 +10,9 @@ import com.expenseinterceptor.data.transfer.AndroidExportFileStore
 import com.expenseinterceptor.data.transfer.AndroidPdfReportWriter
 import com.expenseinterceptor.data.transfer.ContentResolverImportSource
 import com.expenseinterceptor.data.transfer.ImportSource
+import com.expenseinterceptor.domain.port.BackupScheduler
+import com.expenseinterceptor.domain.port.BackupSettings
+import com.expenseinterceptor.domain.port.BackupSink
 import com.expenseinterceptor.domain.port.ExpenseNotifier
 import com.expenseinterceptor.domain.port.ExportFileStore
 import com.expenseinterceptor.domain.port.PdfReportWriter
@@ -37,4 +43,10 @@ abstract class BindingsModule {
   @Binds abstract fun pdf(impl: AndroidPdfReportWriter): PdfReportWriter
 
   @Binds abstract fun importSource(impl: ContentResolverImportSource): ImportSource
+
+  @Binds @Singleton abstract fun backupSettings(impl: SharedPrefsBackupSettings): BackupSettings
+
+  @Binds abstract fun backupSink(impl: ContentResolverBackupSink): BackupSink
+
+  @Binds abstract fun backupScheduler(impl: AndroidBackupScheduler): BackupScheduler
 }

@@ -25,10 +25,20 @@ data class ScanUiState(
   val results: List<ScanItem> = emptyList(),
   val saveInProgress: Boolean = false,
   val saveResult: String? = null,
+  /** Fingerprints of the new messages the user has ticked. */
+  val selected: Set<String> = emptySet(),
 ) {
   /** Messages that look like transactions and are not stored yet. */
   val newCount: Int
     get() = results.count { (it.outcome as? ScanOutcome.Detected)?.alreadySaved == false }
+
+  /** Fingerprints of every new message, which is what "select all" ticks. */
+  val newKeys: Set<String>
+    get() =
+      results
+        .mapNotNull { (it.outcome as? ScanOutcome.Detected)?.takeUnless { d -> d.alreadySaved } }
+        .map { it.dedupeKey }
+        .toSet()
 
   val detectedCount: Int
     get() = results.count { it.outcome is ScanOutcome.Detected }
@@ -49,12 +59,20 @@ constructor(
 
   fun updateStartDate(dayMillis: Long) =
     _uiState.update {
-      it.copy(range = ranges.spanningDays(dayMillis, lastDay(it.range)), results = emptyList())
+      it.copy(
+        range = ranges.spanningDays(dayMillis, lastDay(it.range)),
+        results = emptyList(),
+        selected = emptySet()
+      )
     }
 
   fun updateEndDate(dayMillis: Long) =
     _uiState.update {
-      it.copy(range = ranges.spanningDays(it.range.startMillis, dayMillis), results = emptyList())
+      it.copy(
+        range = ranges.spanningDays(it.range.startMillis, dayMillis),
+        results = emptyList(),
+        selected = emptySet()
+      )
     }
 
   fun lastDayMillis(): Long = lastDay(_uiState.value.range)
@@ -83,19 +101,41 @@ constructor(
     }
   }
 
-  fun saveDetected() {
+  /** Ticks or unticks one new message. Messages that are not new cannot be ticked. */
+  fun toggle(key: String) =
+    _uiState.update { state ->
+      if (key !in state.newKeys) state
+      else
+        state.copy(
+          selected = if (key in state.selected) state.selected - key else state.selected + key
+        )
+    }
+
+  fun selectAllNew() = _uiState.update { it.copy(selected = it.newKeys) }
+
+  fun clearSelection() = _uiState.update { it.copy(selected = emptySet()) }
+
+  /** Adds only the ticked messages. */
+  fun saveSelected() {
     val state = _uiState.value
-    if (state.newCount == 0) {
-      _uiState.update { it.copy(saveResult = "Nothing new to save") }
+    val picked =
+      state.results.filter { (it.outcome as? ScanOutcome.Detected)?.dedupeKey in state.selected }
+    if (picked.isEmpty()) {
+      _uiState.update { it.copy(saveResult = "Tick the messages you want to add") }
       return
     }
     _uiState.update { it.copy(saveInProgress = true, saveResult = null) }
     viewModelScope.launch {
-      val saved = saveScanned(state.results)
+      val saved = saveScanned(picked)
       val skipped =
         if (saved.skippedDuplicates > 0) ", ${saved.skippedDuplicates} already saved" else ""
+      val noun = if (saved.saved == 1) "expense" else "expenses"
       _uiState.update {
-        it.copy(saveInProgress = false, saveResult = "Saved ${saved.saved} expenses$skipped")
+        it.copy(
+          saveInProgress = false,
+          selected = emptySet(),
+          saveResult = "Added ${saved.saved} $noun$skipped"
+        )
       }
       readInbox()
     }

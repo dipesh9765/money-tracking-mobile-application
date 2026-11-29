@@ -2,6 +2,7 @@ package com.expenseinterceptor.domain.repository
 
 import com.expenseinterceptor.domain.model.DateRange
 import com.expenseinterceptor.domain.model.Expense
+import com.expenseinterceptor.domain.model.Money
 import kotlinx.coroutines.flow.Flow
 
 /** Outcome of saving one expense. */
@@ -20,6 +21,9 @@ interface ExpenseRepository {
   fun observe(range: DateRange): Flow<List<Expense>>
 
   suspend fun list(range: DateRange): List<Expense>
+
+  /** What others owe the user across all dates: splits and loans less repayments. */
+  fun observeOwed(): Flow<Money>
 
   suspend fun save(expense: Expense): SaveResult
 

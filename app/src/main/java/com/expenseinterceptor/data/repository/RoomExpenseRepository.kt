@@ -5,6 +5,7 @@ import com.expenseinterceptor.data.local.toDomain
 import com.expenseinterceptor.data.local.toEntity
 import com.expenseinterceptor.domain.model.DateRange
 import com.expenseinterceptor.domain.model.Expense
+import com.expenseinterceptor.domain.model.Money
 import com.expenseinterceptor.domain.repository.BulkSaveResult
 import com.expenseinterceptor.domain.repository.ExpenseRepository
 import com.expenseinterceptor.domain.repository.SaveResult
@@ -24,6 +25,8 @@ class RoomExpenseRepository @Inject constructor(private val dao: ExpenseDao) : E
 
   override suspend fun list(range: DateRange): List<Expense> =
     dao.listRange(range.startMillis, range.endExclusiveMillis).map { it.toDomain() }
+
+  override fun observeOwed(): Flow<Money> = dao.observeOwedMinor().map(Money::ofMinor)
 
   override suspend fun save(expense: Expense): SaveResult {
     val id = dao.insert(expense.toEntity())

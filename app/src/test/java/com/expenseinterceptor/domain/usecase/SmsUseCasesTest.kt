@@ -2,6 +2,7 @@ package com.expenseinterceptor.domain.usecase
 
 import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.domain.port.RawSms
 import com.expenseinterceptor.domain.sms.IgnoreReason
@@ -17,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -156,5 +158,51 @@ class SmsUseCasesTest {
     assertEquals(Money.parse("1000.00"), summary.received)
     assertEquals(3, summary.count)
     assertEquals(Money.ofMinor(-84_950), summary.net)
+  }
+
+  @Test
+  fun `shared and lent payments count only the users own part`() {
+    val rent = expense("1000.00", share = Share.SPLIT, myShare = "250.00")
+    val loan = expense("500.00", share = Share.LENT)
+    val back = expense("300.00", type = TransactionType.CREDIT, share = Share.REPAYMENT)
+    val summary = ExpenseSummary.of(listOf(rent, loan, back, expense("40.00")))
+
+    assertEquals(Money.parse("290.00"), summary.spent) // 250 of the rent, none of the loan, 40
+    assertEquals(Money.ZERO, summary.received) // a repayment is not income
+    assertEquals(Money.parse("750.00"), rent.owed)
+    assertEquals(Money.parse("500.00"), loan.owed)
+    assertEquals(Money.ofMinor(-30_000), back.owed)
+    assertEquals(Money.ZERO, expense("40.00").owed)
+  }
+
+  @Test
+  fun `spending is split by category from the users own part, largest first`() {
+    val shares =
+      ExpenseSummary.byCategory(
+        listOf(
+          expense("300.00", category = "Food"),
+          expense("100.00", category = "Travel"),
+          expense("1000.00", category = "Bills", share = Share.SPLIT, myShare = "200.00"),
+          expense("500.00", category = "Food", share = Share.LENT), // not the user's spending
+          expense("900.00", category = "Other", type = TransactionType.CREDIT),
+        )
+      )
+    assertEquals(listOf("Food", "Bills", "Travel"), shares.map { it.category })
+    assertEquals(0.5f, shares[0].share, 0.001f)
+    assertEquals(1f / 3, shares[1].share, 0.001f)
+    assertEquals(1f / 6, shares[2].share, 0.001f)
+    assertTrue(ExpenseSummary.byCategory(emptyList()).isEmpty())
+  }
+
+  @Test
+  fun `a share only fits the direction it makes sense for`() {
+    assertTrue(Share.LENT.allowedFor(TransactionType.DEBIT))
+    assertFalse(Share.LENT.allowedFor(TransactionType.CREDIT))
+    assertTrue(Share.REPAYMENT.allowedFor(TransactionType.CREDIT))
+    assertFalse(Share.REPAYMENT.allowedFor(TransactionType.DEBIT))
+    assertEquals(Share.SPLIT, Share.fromText(" split "))
+    assertEquals(Share.MINE, Share.fromText("nonsense"))
+    assertNull(Share.parseOwnPart("150", Money.parse("100.00")!!))
+    assertEquals(Money.parse("0"), Share.parseOwnPart("0", Money.parse("100.00")!!))
   }
 }

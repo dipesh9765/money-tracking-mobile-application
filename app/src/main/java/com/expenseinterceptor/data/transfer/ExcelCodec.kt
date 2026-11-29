@@ -59,6 +59,8 @@ class ExcelCodec @Inject constructor(private val zone: ZoneId) {
         row.createCell(Col.TITLE).setCellValue(e.title.orEmpty())
         row.createCell(Col.BANK).setCellValue(e.bank)
         row.createCell(Col.TYPE).setCellValue(e.type.name)
+        row.createCell(Col.SHARE).setCellValue(e.share.name)
+        row.createCell(Col.MY_SHARE).setCellValue(e.myShare?.toPlainString().orEmpty())
       }
       TransferFormat.HEADERS.indices.forEach { sheet.setColumnWidth(it, COLUMN_WIDTH) }
       workbook.write(output)
@@ -95,6 +97,8 @@ class ExcelCodec @Inject constructor(private val zone: ZoneId) {
             title = text(row.getCell(Col.TITLE)),
             bank = text(row.getCell(Col.BANK)),
             type = text(row.getCell(Col.TYPE)),
+            share = text(row.getCell(Col.SHARE)),
+            myShare = text(row.getCell(Col.MY_SHARE)),
           )
         if (raw == EMPTY_ROW) continue
         when (val result = parser.parse(index + 1, raw)) {
