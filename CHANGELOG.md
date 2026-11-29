@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+- The Dashboard tab, its charts and filters, and the Vico chart library. The app opens on the transaction list, and the bottom navigation bar is gone.
+
+### Redesign
+- New look: bright indigo for actions, amber for money owed to you, green for money in, near-white and near-black surfaces, category colours and icons, the system sans type.
+- Home: a month pager (tap the month for custom dates), the large Spent figure, a colour bar of where the money went, an amber "owed to you" banner that lists every split and loan when tapped, and a dark bar at the bottom with search and add. The add button moved from the top bar to that bar, and Share moved from the floating button to the top bar.
+- The add and edit sheets show the amount large, category chips with icons, Mine / Split / Lent, Half and A third buttons for your share, and "₹750 will show as owed to you".
+- Backup folder errors say that Google Drive folders cannot be used, and the Backup screen says that Android backup is what copies the database to Drive.
+
+### Added
+- Search box on the transaction list. It matches merchant, title, bank and category, and the totals follow it.
+- An add button opens the Quick Add form for a transaction typed in by hand (it records a debit).
+- The edit dialog changes the merchant and title as well as category, bank and direction.
+- The figure block shows the amount received when there is any.
+- Scan Old SMS adds only the messages you tick. Each new message has a checkbox, "Select all new" ticks them all, and "Add selected" saves them. Before, one button saved every new message.
+- Shared and lent money. In Quick Add and the edit dialog a debit can be Mine, Split (you enter your part) or Lent, and a credit can be Mine or Repayment. Only your part counts in Total Spent, a repayment is not counted as received, and the summary card shows "Owed to you" across all dates. CSV and Excel files carry two new columns (`Share`, `MyShare`); older files still import. The database is now version 4.
+- The SMS parser reads "deducted" and "charged" as debits, amounts written as "debited by 500.0" (SBI), "UPI/P2M/id/MERCHANT" (Axis) and "; MERCHANT credited" (ICICI) layouts, and drops the "VPA" label from merchants.
+- Backup & restore (overflow menu): a daily CSV backup to a folder you choose, "Back up now", and a restore from file. Android backup now copies the database and sender list, so a reinstall can restore them ([ADR 0005](docs/adr/0005-backups.md)). Adds the `RECEIVE_BOOT_COMPLETED` permission.
+
+### Changed
+- System Back on Scan Old SMS and Bank senders returns to the list instead of closing the app. Both screens use a standard top app bar that clears the status bar.
+- Transaction rows show the bank and date on one line, mark money received with a plus sign, and drop the letter tile and the DEBIT/CREDIT badge.
+- The empty list says "No transactions in this period", because the list is filtered by the chosen dates.
+- Quick Add opens as a bottom sheet. The share options are rows with a one-line description each, not four filled buttons.
+- The date pickers are outlined buttons with "to" between them. Delete all uses the error colour. The Quick Add save button grows with large text instead of clipping.
+
 ## 1.1.0
 
 ### Added

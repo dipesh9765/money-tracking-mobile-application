@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The date range shared by the Transactions and Dashboard tabs, so changing it on one tab is
- * reflected on the other. Starts as the current month.
+ * The date range shared by the transaction list and exports, so an export covers what the list
+ * shows. Starts as the current month.
  */
 @Singleton
 class ReportingPeriod @Inject constructor(private val ranges: DateRanges) {
@@ -28,7 +28,14 @@ class ReportingPeriod @Inject constructor(private val ranges: DateRanges) {
     _range.value = ranges.spanningDays(_range.value.startMillis, dayMillis)
   }
 
+  /** Moves to the previous (-1) or next (+1) calendar month. */
+  fun shiftMonth(delta: Int) {
+    _range.value = ranges.shiftMonth(_range.value, delta)
+  }
+
   fun label(range: DateRange): String = ranges.label(range)
+
+  fun title(range: DateRange): String = ranges.title(range)
 
   /** The last instant that is still inside the range, which the pickers show as the end date. */
   fun lastDayMillis(): Long = maxOf(_range.value.startMillis, _range.value.endExclusiveMillis - 1)

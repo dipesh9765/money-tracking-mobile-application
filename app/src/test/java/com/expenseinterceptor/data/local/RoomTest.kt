@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.expenseinterceptor.data.repository.RoomExpenseRepository
 import com.expenseinterceptor.domain.model.DateRange
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
+import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.domain.repository.SaveResult
 import com.expenseinterceptor.support.TestTime
 import com.expenseinterceptor.support.expense
@@ -113,6 +115,29 @@ class RoomTest {
   }
 
   @Test
+  fun `how a transaction counts survives the database and owed adds up across all dates`() =
+    runBlocking {
+      repo.save(expense("1000.00", merchant = "RENT", share = Share.SPLIT, myShare = "250.00"))
+      repo.save(expense("500.00", merchant = "RAHUL", share = Share.LENT))
+      repo.save(
+        expense(
+          "300.00",
+          merchant = "RAHUL",
+          type = TransactionType.CREDIT,
+          share = Share.REPAYMENT,
+          timestamp = TestTime.millis(2026, 5, 1) // outside the month, still counts
+        )
+      )
+      repo.save(expense("40.00", merchant = "TEA"))
+
+      val rent = repo.list(march).single { it.merchant == "RENT" }
+      assertEquals(Share.SPLIT, rent.share)
+      assertEquals(Money.parse("250.00"), rent.myShare)
+      // 750 owed by the split, plus 500 lent, less 300 repaid
+      assertEquals(Money.parse("950.00"), repo.observeOwed().first())
+    }
+
+  @Test
   fun `update and delete`() = runBlocking {
     repo.save(expense(merchant = "A", category = "Food"))
     val stored = repo.list(march).single()
@@ -140,7 +165,11 @@ class RoomTest {
 
   private fun migrated(name: String): ExpenseDatabase =
     Room.databaseBuilder(context, ExpenseDatabase::class.java, name)
-      .addMigrations(ExpenseDatabase.MIGRATION_1_2, ExpenseDatabase.MIGRATION_2_3)
+      .addMigrations(
+        ExpenseDatabase.MIGRATION_1_2,
+        ExpenseDatabase.MIGRATION_2_3,
+        ExpenseDatabase.MIGRATION_3_4,
+      )
       .allowMainThreadQueries()
       .build()
 
@@ -173,6 +202,7 @@ class RoomTest {
     assertEquals(Money.ofMinor(30), rows[1].amount) // 0.30000000000000004 rounds to 30 paise
     assertTrue(rows[1].isCredit)
     assertTrue(rows.all { it.dedupeKey == null })
+    assertTrue(rows.all { it.share == Share.MINE && it.myShare == null })
 
     // the migrated table behaves like a fresh one: unique keys and auto ids work
     val repo = RoomExpenseRepository(migrated.expenseDao())
@@ -183,7 +213,7 @@ class RoomTest {
   }
 
   @Test
-  fun `version 1 database migrates all the way to version 3`() = runBlocking {
+  fun `version 1 database migrates all the way to the current version`() = runBlocking {
     legacyDb("v1.db") { db ->
       db.execSQL(
         "CREATE TABLE IF NOT EXISTS `expenses` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
@@ -205,7 +235,7 @@ class RoomTest {
 
   @Test
   fun `the exported schema file exists for the current version`() {
-    val schema = File("schemas/com.expenseinterceptor.data.local.ExpenseDatabase/3.json")
+    val schema = File("schemas/com.expenseinterceptor.data.local.ExpenseDatabase/4.json")
     assertTrue("run the build once to export the schema: ${schema.absolutePath}", schema.exists())
   }
 }

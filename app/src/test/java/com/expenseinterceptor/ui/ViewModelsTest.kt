@@ -10,14 +10,12 @@ import com.expenseinterceptor.data.transfer.ExportResult
 import com.expenseinterceptor.data.transfer.ImportKind
 import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.domain.port.RawSms
 import com.expenseinterceptor.domain.sms.SmsParser
-import com.expenseinterceptor.domain.usecase.DashboardCalculator
-import com.expenseinterceptor.domain.usecase.DashboardSortBy
 import com.expenseinterceptor.domain.usecase.SaveScannedTransactions
 import com.expenseinterceptor.domain.usecase.ScanSmsInbox
-import com.expenseinterceptor.domain.usecase.TypeFilter
 import com.expenseinterceptor.support.FakeExpenseRepository
 import com.expenseinterceptor.support.FakeExportFileStore
 import com.expenseinterceptor.support.FakeImportSource
@@ -27,13 +25,13 @@ import com.expenseinterceptor.support.FakeSmsInbox
 import com.expenseinterceptor.support.MainDispatcherRule
 import com.expenseinterceptor.support.TestTime
 import com.expenseinterceptor.support.expense
-import com.expenseinterceptor.ui.main.DashboardViewModel
 import com.expenseinterceptor.ui.main.ReportingPeriod
 import com.expenseinterceptor.ui.main.TransactionsEvent
 import com.expenseinterceptor.ui.main.TransactionsViewModel
 import com.expenseinterceptor.ui.main.TransferEvent
 import com.expenseinterceptor.ui.main.TransferViewModel
 import com.expenseinterceptor.ui.quickadd.QuickAddArgs
+import com.expenseinterceptor.ui.quickadd.QuickAddUiState
 import com.expenseinterceptor.ui.quickadd.QuickAddViewModel
 import com.expenseinterceptor.ui.scan.ScanViewModel
 import com.expenseinterceptor.ui.settings.SendersViewModel
@@ -128,6 +126,135 @@ class ViewModelsTest {
     }
 
   @Test
+  fun `editing changes the merchant and title and refuses a blank merchant`() =
+    runTest(main.dispatcher) {
+      val repo = FakeExpenseRepository(listOf(expense(merchant = "OLD")))
+      val vm = transactions(repo)
+      vm.startEditing(repo.all.single())
+      vm.updateEditMerchant("  ")
+      vm.saveEditedExpense()
+      assertEquals("Please enter a merchant/description", vm.editState.value?.error)
+      assertEquals("OLD", repo.all.single().merchant)
+
+      vm.updateEditMerchant(" NEW ")
+      vm.updateEditTitle(" Lunch ")
+      vm.saveEditedExpense()
+      assertEquals("NEW", repo.all.single().merchant)
+      assertEquals("Lunch", repo.all.single().title)
+    }
+
+  @Test
+  fun `marking a payment as split or lent changes what counts and what is owed`() =
+    runTest(main.dispatcher) {
+      val repo =
+        FakeExpenseRepository(listOf(expense("1000.00", merchant = "RENT", timestamp = ts)))
+      val vm = transactions(repo)
+      backgroundScope.launch { vm.state.collect {} }
+
+      vm.startEditing(repo.all.single())
+      vm.updateEditShare(Share.SPLIT)
+      vm.updateEditMyShare("2000")
+      vm.saveEditedExpense()
+      assertEquals("Your share must be from 0 up to the full amount", vm.editState.value?.error)
+
+      vm.updateEditMyShare("250")
+      vm.saveEditedExpense()
+      assertEquals(Money.parse("250.00"), vm.state.value.summary.spent)
+      assertEquals(Money.parse("750.00"), vm.state.value.owed)
+
+      vm.startEditing(repo.all.single())
+      vm.updateEditType(TransactionType.CREDIT) // a split makes no sense for money in
+      assertEquals(Share.MINE, vm.editState.value?.share)
+      vm.updateEditType(TransactionType.DEBIT)
+      vm.updateEditShare(Share.LENT)
+      vm.saveEditedExpense()
+      assertEquals(Money.ZERO, vm.state.value.summary.spent)
+      assertEquals(Money.parse("1000.00"), vm.state.value.owed)
+    }
+
+  @Test
+  fun `the owed view lists splits and loans from every month and a month shift leaves it`() =
+    runTest(main.dispatcher) {
+      val repo =
+        FakeExpenseRepository(
+          listOf(
+            expense("40.00", merchant = "TEA", timestamp = ts),
+            expense(
+              "500.00",
+              merchant = "RAHUL",
+              share = Share.LENT,
+              timestamp = TestTime.millis(2026, 1, 5)
+            ),
+            expense(
+              "1000.00",
+              merchant = "RENT",
+              share = Share.SPLIT,
+              myShare = "250.00",
+              timestamp = ts
+            ),
+          )
+        )
+      val vm = transactions(repo)
+      backgroundScope.launch { vm.state.collect {} }
+
+      assertEquals(2, vm.state.value.expenses.size) // March: tea and rent
+      vm.showOwedOnly(true)
+      assertEquals(setOf("RAHUL", "RENT"), vm.state.value.expenses.map { it.merchant }.toSet())
+      assertTrue(vm.state.value.owedOnly)
+      assertEquals(Money.parse("1250.00"), vm.state.value.owed)
+
+      vm.shiftMonth(-1) // leaves the owed view and moves to February
+      assertFalse(vm.state.value.owedOnly)
+      assertTrue(vm.state.value.expenses.isEmpty())
+      assertEquals(period.range.value, vm.state.value.range)
+    }
+
+  @Test
+  fun `the figure block gets a title and where the money went`() =
+    runTest(main.dispatcher) {
+      val repo =
+        FakeExpenseRepository(
+          listOf(
+            expense("300.00", category = "Food", timestamp = ts),
+            expense("100.00", category = "Travel", timestamp = ts + 1),
+          )
+        )
+      val vm = transactions(repo)
+      backgroundScope.launch { vm.state.collect {} }
+      assertEquals(listOf("Food", "Travel"), vm.state.value.categories.map { it.category })
+      assertTrue(vm.state.value.title.isNotBlank())
+    }
+
+  @Test
+  fun `search filters the list and the totals`() =
+    runTest(main.dispatcher) {
+      val repo =
+        FakeExpenseRepository(
+          listOf(
+            expense("100.00", merchant = "SWIGGY", category = "Food", timestamp = ts),
+            expense(
+              "40.00",
+              merchant = "UBER",
+              category = "Travel",
+              bank = "IDFCFB",
+              timestamp = ts
+            ),
+            expense("25.00", merchant = "x", title = "swiggy lunch", timestamp = ts),
+          )
+        )
+      val vm = transactions(repo)
+      backgroundScope.launch { vm.state.collect {} }
+
+      vm.search("swiggy")
+      assertEquals(2, vm.state.value.expenses.size)
+      assertEquals(Money.parse("125.00"), vm.state.value.summary.spent)
+      vm.search("idfcfb")
+      assertEquals(listOf("UBER"), vm.state.value.expenses.map { it.merchant })
+      vm.search("")
+      assertEquals(3, vm.state.value.expenses.size)
+    }
+
+  @Test
   fun `blank bank falls back to unknown and dismiss discards edits`() =
     runTest(main.dispatcher) {
       val repo = FakeExpenseRepository(listOf(expense()))
@@ -171,43 +298,6 @@ class ViewModelsTest {
         assertEquals(TransactionsEvent.Message("Deleted all expenses"), awaitItem())
       }
       assertTrue(repo.all.isEmpty())
-    }
-
-  // ---- DashboardViewModel -------------------------------------------------------------------
-
-  @Test
-  fun `dashboard filters react to toggles and share the period with the list`() =
-    runTest(main.dispatcher) {
-      val repo =
-        FakeExpenseRepository(
-          listOf(
-            expense("100.00", category = "Food", bank = "HDFCBK", timestamp = ts),
-            expense("200.00", category = "Travel", bank = "IDFCFB", timestamp = ts + 1),
-            expense("50.00", category = "Food", type = TransactionType.CREDIT, timestamp = ts + 2),
-          )
-        )
-      val vm = DashboardViewModel(repo, period, DashboardCalculator(TestTime.ZONE))
-      backgroundScope.launch { vm.model.collect {} }
-
-      assertEquals(3, vm.model.value.expenses.size)
-      vm.toggleCategory("Food")
-      assertEquals(2, vm.model.value.expenses.size)
-      vm.setType(TypeFilter.DEBIT)
-      assertEquals(1, vm.model.value.expenses.size)
-      vm.toggleCategory("Food") // off again
-      vm.toggleBank("IDFCFB")
-      assertEquals(listOf("Travel"), vm.model.value.expenses.map { it.category })
-      vm.setSortBy(DashboardSortBy.AMOUNT_ASC)
-      assertEquals(DashboardSortBy.AMOUNT_ASC, vm.state.value.filter.sortBy)
-
-      vm.toggleHighlight("Food")
-      assertEquals(setOf("Food"), vm.state.value.highlightedCategories)
-
-      // moving the shared period away from March empties the dashboard
-      vm.updateStartDate(TestTime.millis(2026, 3, 25))
-      vm.updateEndDate(TestTime.millis(2026, 3, 28))
-      assertTrue(vm.model.value.expenses.isEmpty())
-      assertEquals(period.range.value, vm.range.value)
     }
 
   // ---- TransferViewModel --------------------------------------------------------------------
@@ -302,6 +392,34 @@ class ViewModelsTest {
     assertEquals("BIG BAZAAR", s.merchant)
     assertEquals("HASTIB", s.bank)
     assertEquals(ts, s.timestamp)
+  }
+
+  @Test
+  fun `quick add saves a split with the users part and refuses a part above the amount`() =
+    runTest(main.dispatcher) {
+      val repo = FakeExpenseRepository()
+      val vm = QuickAddViewModel(repo, TestTime.CLOCK)
+      vm.updateAmount("1000")
+      vm.updateMerchant("RENT")
+      vm.updateShare(Share.SPLIT)
+      vm.updateMyShare("1500")
+      vm.saveExpense()
+      assertEquals("Your share must be from 0 up to the full amount", vm.uiState.value.errorMessage)
+      assertTrue(repo.all.isEmpty())
+
+      vm.updateMyShare("250")
+      vm.saveExpense()
+      val saved = repo.all.single()
+      assertEquals(Share.SPLIT, saved.share)
+      assertEquals(Money.parse("250.00"), saved.myShare)
+    }
+
+  @Test
+  fun `reset clears a previous form so a manual add starts empty`() {
+    val vm = QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK)
+    vm.initialize(args)
+    vm.reset()
+    assertEquals(QuickAddUiState(), vm.uiState.value)
   }
 
   @Test
@@ -407,7 +525,7 @@ class ViewModelsTest {
   }
 
   @Test
-  fun `scan then save stores new transactions and a second save finds nothing new`() =
+  fun `only the ticked messages are added and a second save finds nothing ticked`() =
     runTest(main.dispatcher) {
       val inbox =
         FakeSmsInbox(
@@ -425,13 +543,26 @@ class ViewModelsTest {
       assertEquals(2, vm.uiState.value.detectedCount)
       assertEquals(2, vm.uiState.value.newCount)
 
-      vm.saveDetected()
-      assertEquals(2, repo.all.size)
-      assertEquals("Saved 2 expenses", vm.uiState.value.saveResult)
-      assertEquals(0, vm.uiState.value.newCount) // refreshed by the automatic rescan
+      val keys = vm.uiState.value.newKeys.toList()
+      vm.toggle(keys[0])
+      vm.toggle("not a new message") // ignored
+      assertEquals(setOf(keys[0]), vm.uiState.value.selected)
+      vm.saveSelected()
+      assertEquals(1, repo.all.size)
+      assertEquals("Added 1 expense", vm.uiState.value.saveResult)
+      assertEquals(1, vm.uiState.value.newCount) // refreshed by the automatic rescan
+      assertTrue(vm.uiState.value.selected.isEmpty())
 
-      vm.saveDetected()
-      assertEquals("Nothing new to save", vm.uiState.value.saveResult)
+      vm.saveSelected()
+      assertEquals("Tick the messages you want to add", vm.uiState.value.saveResult)
+      assertEquals(1, repo.all.size)
+
+      vm.selectAllNew()
+      vm.toggle(vm.uiState.value.newKeys.single()) // unticks it again
+      assertTrue(vm.uiState.value.selected.isEmpty())
+      vm.selectAllNew()
+      vm.saveSelected()
+      assertEquals("Added 1 expense", vm.uiState.value.saveResult)
       assertEquals(2, repo.all.size)
     }
 

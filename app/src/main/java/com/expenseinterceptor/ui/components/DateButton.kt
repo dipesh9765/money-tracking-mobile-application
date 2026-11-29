@@ -1,11 +1,10 @@
 package com.expenseinterceptor.ui.components
 
 import android.app.DatePickerDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -19,11 +18,11 @@ private val DAY_FORMAT: DateTimeFormatter =
  * the chosen day in the device's time zone; how that becomes a range is decided by the view model.
  */
 @Composable
-fun DateButton(millis: Long, onPicked: (Long) -> Unit, textStyle: TextStyle? = null) {
+fun DateButton(millis: Long, onPicked: (Long) -> Unit) {
   val context = LocalContext.current
   val zone = ZoneId.systemDefault()
   val date = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
-  Button(
+  FilledTonalButton(
     onClick = {
       DatePickerDialog(
           context,
@@ -38,7 +37,6 @@ fun DateButton(millis: Long, onPicked: (Long) -> Unit, textStyle: TextStyle? = n
         .show()
     }
   ) {
-    if (textStyle == null) Text(DAY_FORMAT.format(date))
-    else Text(DAY_FORMAT.format(date), style = textStyle)
+    Text(DAY_FORMAT.format(date))
   }
 }

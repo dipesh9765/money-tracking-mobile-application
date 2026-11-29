@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The README promises "no network, no backup, nothing logged". These tests make the promise fail
- * the build if someone breaks it.
+ * The README promises "no network, backup only to Google and a folder you choose, nothing logged".
+ * These tests make the promise fail the build if someone breaks it.
  */
 class PrivacyInvariantsTest {
 
@@ -33,16 +33,19 @@ class PrivacyInvariantsTest {
   }
 
   @Test
-  fun `backup and device transfer are disabled`() {
-    assertTrue(manifest.contains("""android:allowBackup="false""""))
+  fun `backup copies the database and sender list and nothing else`() {
+    assertTrue(manifest.contains("""android:allowBackup="true""""))
     assertTrue(manifest.contains("android:dataExtractionRules"))
     assertTrue(manifest.contains("""android:usesCleartextTraffic="false""""))
-    val rules = File("src/main/res/xml/data_extraction_rules.xml").readText()
-    assertEquals(
-      "cloud and transfer must each exclude the database",
-      2,
-      Regex("""<exclude domain="database" />""").findAll(rules).count()
-    )
+    listOf("data_extraction_rules.xml", "backup_rules.xml").forEach { name ->
+      val rules = File("src/main/res/xml/$name").readText()
+      val included =
+        Regex("""<include domain="(\w+)" path="([^"]+)"""")
+          .findAll(rules)
+          .map { it.groupValues[1] to it.groupValues[2] }
+          .toSet()
+      assertEquals(name, setOf("database" to ".", "sharedpref" to "sender_settings.xml"), included)
+    }
   }
 
   @Test

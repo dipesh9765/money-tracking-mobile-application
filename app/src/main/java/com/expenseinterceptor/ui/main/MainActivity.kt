@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,7 +45,6 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
   private val transactions: TransactionsViewModel by viewModels()
-  private val dashboard: DashboardViewModel by viewModels()
   private val transfer: TransferViewModel by viewModels()
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +59,6 @@ class MainActivity : ComponentActivity() {
           if (permissionsGranted) {
             MainScreen(
               transactions = transactions,
-              dashboard = dashboard,
               transfer = transfer,
               onShare = ::share,
             )
@@ -145,22 +141,18 @@ fun PermissionScreen(onPermissionsGranted: () -> Unit) {
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center
   ) {
-    Text(text = "📱", style = MaterialTheme.typography.displayLarge)
-
-    Spacer(modifier = Modifier.height(24.dp))
-
     Text(
-      text = "Permissions Required",
+      text = "Permissions needed",
       style = MaterialTheme.typography.headlineMedium,
       fontWeight = FontWeight.Bold
     )
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    Card(
+    Surface(
       modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(16.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+      color = MaterialTheme.colorScheme.surfaceContainerLow,
+      shape = MaterialTheme.shapes.large
     ) {
       Column(modifier = Modifier.padding(20.dp)) {
         PermissionItem(
@@ -182,13 +174,14 @@ fun PermissionScreen(onPermissionsGranted: () -> Unit) {
       modifier = Modifier.fillMaxWidth().height(52.dp),
       shape = RoundedCornerShape(12.dp)
     ) {
-      Text("Grant Permissions", style = MaterialTheme.typography.titleMedium)
+      Text("Grant permissions", style = MaterialTheme.typography.titleMedium)
     }
 
     Spacer(modifier = Modifier.height(16.dp))
 
     Text(
-      text = "This app runs completely offline. Your data never leaves your device.",
+      text =
+        "The app has no internet access. Android backup and the backup folder you choose can still copy your data.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       textAlign = TextAlign.Center

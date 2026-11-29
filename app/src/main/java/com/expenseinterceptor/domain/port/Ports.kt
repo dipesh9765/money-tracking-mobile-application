@@ -47,3 +47,31 @@ interface ExportFileStore {
 interface PdfReportWriter {
   fun write(expenses: List<Expense>, rangeLabel: String, output: OutputStream)
 }
+
+/** Where the daily backup file goes and how the last run ended. */
+data class BackupState(
+  val folderUri: String? = null,
+  /** When a backup last succeeded; 0 if none has. */
+  val lastBackupMillis: Long = 0,
+  val message: String? = null,
+)
+
+interface BackupSettings {
+  val state: StateFlow<BackupState>
+
+  fun setFolder(uri: String)
+
+  /** Notes the outcome of a run. [backedUpAt] is null when nothing was written. */
+  fun record(backedUpAt: Long?, message: String)
+}
+
+/** Writes the backup into a folder the user chose. Android-only, so kept behind a port. */
+interface BackupSink {
+  /** Replaces [fileName] in the folder at [folderUri]. Throws [java.io.IOException] on failure. */
+  fun write(folderUri: String, fileName: String, writer: (OutputStream) -> Unit)
+}
+
+/** Makes sure the daily backup job is queued. Does nothing until a folder has been chosen. */
+interface BackupScheduler {
+  fun ensureScheduled()
+}

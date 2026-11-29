@@ -1,6 +1,7 @@
 package com.expenseinterceptor.data.transfer
 
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.support.TestTime
 import com.expenseinterceptor.support.expense
@@ -32,6 +33,20 @@ class ExcelCodecTest {
       wb.write(out)
     }
     return out.toByteArray()
+  }
+
+  @Test
+  fun `how a transaction counts survives a round trip`() {
+    val parsed =
+      roundTrip(
+        listOf(
+          expense("1000.00", "RENT", share = Share.SPLIT, myShare = "250.00"),
+          expense("300.00", "RAHUL", type = TransactionType.CREDIT, share = Share.REPAYMENT),
+        )
+      )
+    assertTrue(parsed.errors.isEmpty())
+    assertEquals(listOf(Share.SPLIT, Share.REPAYMENT), parsed.expenses.map { it.share })
+    assertEquals(Money.parse("250.00"), parsed.expenses[0].myShare)
   }
 
   @Test

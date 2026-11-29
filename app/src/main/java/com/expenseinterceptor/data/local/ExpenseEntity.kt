@@ -1,5 +1,6 @@
 package com.expenseinterceptor.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -26,4 +27,8 @@ data class ExpenseEntity(
   val transactionType: String,
   /** Unique when present; null rows (manual entries, legacy rows) never conflict. */
   val dedupeKey: String? = null,
+  /** `MINE`, `SPLIT`, `LENT` or `REPAYMENT`; see [com.expenseinterceptor.domain.model.Share]. */
+  @ColumnInfo(defaultValue = "MINE") val share: String = "MINE",
+  /** The user's own part of a split, in paise. */
+  val myShareMinor: Long? = null,
 )

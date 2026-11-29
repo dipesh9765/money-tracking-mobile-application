@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
+import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.domain.repository.ExpenseRepository
 import com.expenseinterceptor.domain.repository.SaveResult
@@ -27,6 +28,8 @@ data class QuickAddUiState(
   val originalSms: String = "",
   val bank: String = Expense.UNKNOWN_BANK,
   val type: TransactionType = TransactionType.DEBIT,
+  val share: Share = Share.MINE,
+  val myShare: String = "",
   val timestamp: Long = 0,
   val isSaving: Boolean = false,
   val isSaved: Boolean = false,
@@ -55,6 +58,11 @@ constructor(private val repository: ExpenseRepository, private val clock: Clock)
       )
   }
 
+  /** Clears the form for a transaction typed in by hand. */
+  fun reset() {
+    _uiState.value = QuickAddUiState()
+  }
+
   fun updateAmount(amount: String) {
     if (AMOUNT_INPUT.matches(amount)) {
       _uiState.update { it.copy(amount = amount, errorMessage = null) }
@@ -68,12 +76,21 @@ constructor(private val repository: ExpenseRepository, private val clock: Clock)
 
   fun updateTitle(title: String) = _uiState.update { it.copy(title = title) }
 
+  fun updateShare(share: Share) = _uiState.update { it.copy(share = share, errorMessage = null) }
+
+  fun updateMyShare(text: String) = _uiState.update { it.copy(myShare = text, errorMessage = null) }
+
   fun saveExpense() {
     val state = _uiState.value
     if (state.isSaving) return
     val amount = Money.parse(state.amount)?.takeIf { it.isPositive }
     if (amount == null) return fail("Please enter a valid amount")
     if (state.merchant.isBlank()) return fail("Please enter a merchant/description")
+    val share = state.share.takeIf { it.allowedFor(state.type) } ?: Share.MINE
+    val myShare = if (share == Share.SPLIT) Share.parseOwnPart(state.myShare, amount) else null
+    if (share == Share.SPLIT && myShare == null) {
+      return fail("Your share must be from 0 up to the full amount")
+    }
     _uiState.update { it.copy(isSaving = true, errorMessage = null) }
 
     viewModelScope.launch {
@@ -90,6 +107,8 @@ constructor(private val repository: ExpenseRepository, private val clock: Clock)
           title = state.title.trim().ifEmpty { null },
           originalSms = sms,
           dedupeKey = sms?.let { SmsFingerprint.of(it, timestamp) },
+          share = share,
+          myShare = myShare,
         )
       when (repository.save(expense)) {
         is SaveResult.Saved -> _uiState.update { it.copy(isSaving = false, isSaved = true) }

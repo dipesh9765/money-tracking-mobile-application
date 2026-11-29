@@ -1,6 +1,6 @@
 # ADR 0002: Local-only storage, no backup, no database encryption
 
-Status: accepted
+Status: accepted. Decisions 2 and 3 are replaced by [ADR 0005](0005-backups.md).
 
 ## Context
 The database contains the full text of bank messages. The project's promise is that nothing leaves the device. Android's defaults work against that: `allowBackup="true"` uploads app data to the user's Google account, and device-to-device transfer copies it to a new phone.

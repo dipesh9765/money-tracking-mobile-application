@@ -11,7 +11,6 @@ room = "2.7.2"
 hilt = "2.59.1"
 hiltNavigationCompose = "1.2.0"
 poi = "5.2.5"
-vico = "2.4.1"
 coroutines = "1.10.2"
 turbine = "1.2.0"
 robolectric = "4.14.1"
@@ -48,10 +47,6 @@ androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navig
 
 # Apache POI for Excel export
 apache-poi = { group = "org.apache.poi", name = "poi-ooxml", version.ref = "poi" }
-
-# Vico charts for Compose
-vico-compose = { group = "com.patrykandpatrick.vico", name = "compose", version.ref = "vico" }
-vico-compose-m3 = { group = "com.patrykandpatrick.vico", name = "compose-m3", version.ref = "vico" }
 
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }

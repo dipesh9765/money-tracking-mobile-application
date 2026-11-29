@@ -116,10 +116,6 @@ dependencies {
   // Excel import / export
   implementation(libs.apache.poi)
 
-  // Vico charts
-  implementation(libs.vico.compose)
-  implementation(libs.vico.compose.m3)
-
   // Testing
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)

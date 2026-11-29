@@ -54,7 +54,7 @@ The parser applies these rules in order ([SmsParserTest](app/src/test/java/com/e
 
 ## Data model
 
-One table, `expenses` (schema v3, exported to [`app/schemas`](app/schemas)):
+One table, `expenses` (schema v4, exported to [`app/schemas`](app/schemas)):
 
 | Column | Type | Notes |
 | :-- | :-- | :-- |
@@ -65,8 +65,10 @@ One table, `expenses` (schema v3, exported to [`app/schemas`](app/schemas)):
 | `originalSms` | TEXT | the message, kept for audit; nullable |
 | `transactionType` | TEXT | `DEBIT` / `CREDIT` |
 | `dedupeKey` | TEXT, **unique**, nullable | SHA-256 fingerprint of the SMS; null for manual/imported rows |
+| `share` | TEXT, default `MINE` | `MINE`, `SPLIT`, `LENT` or `REPAYMENT`: how the row counts toward your own spending |
+| `myShareMinor` | INTEGER, nullable | your part of a `SPLIT`, in paise |
 
-Migrations: 1→2 added `bank` and `transactionType`; 2→3 rebuilt the table for integer money and the new key and index. Both are exercised against real SQLite files in `RoomTest`, and Room's own post-migration schema validation proves the rebuilt table matches the entity.
+Migrations: 1→2 added `bank` and `transactionType`; 2→3 rebuilt the table for integer money and the new key and index; 3→4 added `share` and `myShareMinor`. All are exercised against real SQLite files in `RoomTest`, and Room's own post-migration schema validation proves the rebuilt table matches the entity.
 
 ## Duplicate handling
 
@@ -88,7 +90,7 @@ View models expose `StateFlow` state and a `Channel`-backed `Flow` of events (sn
 
 | Layer | How |
 | :-- | :-- |
-| Parser, money, dates, dashboard maths | Plain JUnit, table-driven |
+| Parser, money, dates | Plain JUnit, table-driven |
 | Use cases, view models | Fakes from `support/Fakes.kt` that mirror the Room duplicate rules, Turbine for events |
 | CSV / Excel | Round trips, hostile input, limits |
 | Room | Robolectric with real SQLite, including migrations from hand-built v1 and v2 files |

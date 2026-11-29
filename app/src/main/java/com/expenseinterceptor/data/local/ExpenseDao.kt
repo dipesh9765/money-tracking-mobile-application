@@ -34,6 +34,18 @@ abstract class ExpenseDao {
   )
   abstract suspend fun listRange(startMillis: Long, endExclusiveMillis: Long): List<ExpenseEntity>
 
+  /** Splits and loans less repayments, in paise. A split with no stored part counts as all mine. */
+  @Query(
+    """
+    SELECT COALESCE(SUM(CASE share
+      WHEN 'SPLIT' THEN amountMinor - COALESCE(myShareMinor, amountMinor)
+      WHEN 'LENT' THEN amountMinor
+      WHEN 'REPAYMENT' THEN -amountMinor
+      ELSE 0 END), 0) FROM expenses
+    """
+  )
+  abstract fun observeOwedMinor(): Flow<Long>
+
   @Query("SELECT dedupeKey FROM expenses WHERE dedupeKey IN (:keys)")
   abstract suspend fun existingKeys(keys: List<String>): List<String>
 

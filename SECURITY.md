@@ -10,7 +10,7 @@ The app handles bank SMS text and spending history. What it defends against, and
 | Threat | Mitigation | Residual risk |
 | :-- | :-- | :-- |
 | Data leaves the phone | No `INTERNET` permission, no network or analytics libraries (enforced by test and CI) | A build from modified sources could add one; verify the release manifest |
-| Cloud backup / device transfer copies the database | `allowBackup=false` and extraction rules that exclude all domains | Export files you share are as safe as where you send them |
+| Cloud backup / device transfer copies the database | Rules copy only the database and the sender list; `PrivacyInvariantsTest` fails on any other domain | The database holds SMS text and goes to your Google account when Android backup is on. Export files and the backup folder are as safe as where you keep them |
 | Another app spoofs an SMS broadcast | Receiver requires `BROADCAST_SMS`, which only the system holds | A malicious SMS can still *contain* hostile text (see next row) |
 | Hostile SMS text, e.g. merchant `=HYPERLINK(...)` | CSV cells starting with `= + - @ tab CR` get a guard quote; Excel cells are strings, never formulas; text fields are length-limited on import | Open untrusted CSV in a viewer, not a macro-enabled workbook |
 | Malicious import file | 5 MB limit, 50,000 rows, 2,000 characters per field, per-row validation, no formula evaluation; POI's zip-bomb checks stay enabled | A crafted OOXML file could still exhaust memory on a very small device |

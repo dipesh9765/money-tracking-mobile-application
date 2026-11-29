@@ -24,7 +24,7 @@ value class Money private constructor(val minor: Long) : Comparable<Money> {
   val isPositive: Boolean
     get() = minor > 0
 
-  /** Rupee value for charts, which only need an approximation. Never use it for arithmetic. */
+  /** Rupee value for Excel number cells, which need a double. Never use it for arithmetic. */
   fun toDouble(): Double = minor / PAISE_PER_RUPEE.toDouble()
 
   /** Plain decimal text with exactly two fractional digits, e.g. `1234.50`. Safe for CSV/XLSX. */
