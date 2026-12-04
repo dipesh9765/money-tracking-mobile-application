@@ -77,6 +77,11 @@ interface AppSettings {
 
   fun setAppLock(on: Boolean)
 
+  /** Whether the user has answered the first-run explanation of SMS access, either way. */
+  val onboarded: StateFlow<Boolean>
+
+  fun setOnboarded()
+
   /** Whether to keep the place a payment was made. */
   val saveLocation: StateFlow<Boolean>
 

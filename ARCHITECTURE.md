@@ -1,6 +1,6 @@
 # Architecture
 
-Expense Interceptor is a single-module Android app with a deliberately strict dependency direction:
+Expense Tracker is a single-module Android app with a deliberately strict dependency direction:
 
 ```
 ui  ──►  domain  ◄──  data / notification / receiver

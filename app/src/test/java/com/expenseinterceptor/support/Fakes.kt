@@ -169,6 +169,13 @@ class FakeAppSettings : AppSettings {
   override val trusted: StateFlow<Map<String, String>> = _trusted.asStateFlow()
   private val _lock = MutableStateFlow(false)
   override val appLock: StateFlow<Boolean> = _lock.asStateFlow()
+  private val _onboarded = MutableStateFlow(false)
+  override val onboarded: StateFlow<Boolean> = _onboarded.asStateFlow()
+
+  override fun setOnboarded() {
+    _onboarded.value = true
+  }
+
   private val _location = MutableStateFlow(false)
   override val saveLocation: StateFlow<Boolean> = _location.asStateFlow()
 
