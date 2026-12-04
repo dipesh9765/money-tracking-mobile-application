@@ -85,7 +85,7 @@ class TransactionsViewModel
 constructor(
   private val repository: ExpenseRepository,
   private val period: ReportingPeriod,
-  private val settings: AppSettings,
+  settings: AppSettings,
 ) : ViewModel() {
 
   /** Category names the user added, shown after the built-in ones. */
@@ -161,6 +161,9 @@ constructor(
     period.shiftMonth(delta)
   }
 
+  /** Moves to the new month if the list was following the current one. */
+  fun refreshPeriod() = period.refresh()
+
   fun updateStartDate(dayMillis: Long) = period.setStart(dayMillis)
 
   fun updateEndDate(dayMillis: Long) = period.setEnd(dayMillis)
@@ -171,13 +174,10 @@ constructor(
         original = expense,
         merchant = expense.merchant,
         title = expense.title.orEmpty(),
-        // A name that is no longer a category (an old scan row, a removed own category) shows as
-        // Other.
+        // Scan rows start as Other; every other name is kept, even one that is no longer a chip.
         category =
-          expense.category.takeIf { name ->
-            ExpenseCategory.entries.any { it.displayName == name } ||
-              name in settings.customCategories.value
-          } ?: ExpenseCategory.OTHER.displayName,
+          expense.category.takeUnless { it == ExpenseCategory.UNCATEGORIZED }
+            ?: ExpenseCategory.OTHER.displayName,
         note = expense.note.orEmpty(),
         person = expense.person.orEmpty(),
         photoPath = expense.photoPath,

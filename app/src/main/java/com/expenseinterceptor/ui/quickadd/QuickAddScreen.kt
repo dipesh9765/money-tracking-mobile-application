@@ -34,9 +34,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.expenseinterceptor.domain.model.TransactionType
+import com.expenseinterceptor.domain.sms.SmsParser
 import com.expenseinterceptor.ui.components.CategoryRow
 import com.expenseinterceptor.ui.components.FilledField
 import com.expenseinterceptor.ui.components.ShareChoice
+import com.expenseinterceptor.ui.components.categoryChoices
 
 /** Quick Add form, shown as a bottom sheet over whatever is behind it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,7 +98,7 @@ fun QuickAddScreen(viewModel: QuickAddViewModel, onDismiss: () -> Unit, onSaved:
 
       CategoryRow(
         selected = uiState.category,
-        custom = customCategories,
+        custom = categoryChoices(customCategories, uiState.category),
         onSelect = viewModel::updateCategory
       )
 
@@ -123,7 +125,7 @@ fun QuickAddScreen(viewModel: QuickAddViewModel, onDismiss: () -> Unit, onSaved:
         label = "Note (optional)"
       )
 
-      if (uiState.type == TransactionType.DEBIT && uiState.merchant.isNotBlank()) {
+      if (uiState.type == TransactionType.DEBIT && SmsParser.namesAPayee(uiState.merchant)) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           modifier =

@@ -46,12 +46,21 @@ class DateRanges @Inject constructor(private val clock: Clock, private val zone:
     )
 
   /**
-   * The period just before [range]: the previous calendar month when [range] is a whole month,
-   * otherwise the same number of milliseconds ending where [range] starts.
+   * The period just before [range]: the previous calendar month when [range] is a whole month (only
+   * its days up to today's date while [range] is the running month), otherwise the same number of
+   * milliseconds ending where [range] starts.
    */
   fun previous(range: DateRange): DateRange {
     val month = YearMonth.from(Instant.ofEpochMilli(range.startMillis).atZone(zone))
-    if (range == month(month)) return month(month.minusMonths(1))
+    if (range == month(month)) {
+      val before = month.minusMonths(1)
+      if (range != currentMonth()) return month(before)
+      val day = minOf(today().dayOfMonth, before.lengthOfMonth())
+      return DateRange(
+        startOfDay(before.atDay(1)),
+        startOfDay(before.atDay(day).plusDays(1)),
+      )
+    }
     val length = range.endExclusiveMillis - range.startMillis
     return DateRange(range.startMillis - length, range.startMillis)
   }

@@ -20,9 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -218,7 +216,7 @@ class NewFeaturesViewModelTest {
     }
 
   @Test
-  fun `editing keeps a custom category, shows others as Other, and saves note and person`() =
+  fun `editing keeps custom and removed categories, and saves note and person`() =
     runTest(main.dispatcher) {
       settings.addCategory("Pets")
       val repo =
@@ -242,8 +240,6 @@ class NewFeaturesViewModelTest {
       )
 
       vm.startEditing(repo.all[1])
-      assertEquals("Other", vm.editState.value!!.category)
-      assertNotNull(vm.editState.value)
-      assertTrue(true)
+      assertEquals("Gone", vm.editState.value!!.category)
     }
 }

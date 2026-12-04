@@ -1,5 +1,7 @@
 package com.expenseinterceptor.ui.main
 
+import android.content.ActivityNotFoundException
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -39,7 +41,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,7 +60,10 @@ import com.expenseinterceptor.ui.components.DateButton
 import com.expenseinterceptor.ui.components.FilledField
 import com.expenseinterceptor.ui.components.Receipts
 import com.expenseinterceptor.ui.components.ShareChoice
+import com.expenseinterceptor.ui.components.categoryChoices
 import com.expenseinterceptor.ui.components.openInMaps
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // The sheets and dialogs opened from the home screen.
 
@@ -132,7 +137,11 @@ internal fun ExpenseEditSheet(
       )
       FilledField(value = state.title, onValueChange = onTitleChange, label = "Title (optional)")
 
-      CategoryRow(selected = state.category, custom = customCategories, onSelect = onCategoryChange)
+      CategoryRow(
+        selected = state.category,
+        custom = categoryChoices(customCategories, state.original.category),
+        onSelect = onCategoryChange
+      )
 
       FilledField(value = state.bank, onValueChange = onBankChange, label = "Bank")
 
@@ -194,12 +203,16 @@ private fun ReceiptPhoto(photoPath: String?, onChange: (String?) -> Unit) {
       if (taken && name != null) onChange(name)
       pending = null
     }
-  val picture = remember(photoPath) { photoPath?.let { Receipts.thumbnail(context, it) } }
+  val picture by
+    produceState<Bitmap?>(null, photoPath) {
+      value = photoPath?.let { withContext(Dispatchers.IO) { Receipts.thumbnail(context, it) } }
+    }
 
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (picture != null && photoPath != null) {
+    val shown = picture
+    if (shown != null && photoPath != null) {
       Image(
-        bitmap = picture.asImageBitmap(),
+        bitmap = shown.asImageBitmap(),
         contentDescription = "Receipt photo, tap to open",
         contentScale = ContentScale.Crop,
         modifier =
@@ -213,7 +226,17 @@ private fun ReceiptPhoto(photoPath: String?, onChange: (String?) -> Unit) {
         onClick = {
           val name = Receipts.newName()
           pending = name
-          camera.launch(Receipts.uri(context, name))
+          try {
+            camera.launch(Receipts.uri(context, name))
+          } catch (_: ActivityNotFoundException) {
+            pending = null
+            android.widget.Toast.makeText(
+                context,
+                "No camera app found",
+                android.widget.Toast.LENGTH_SHORT
+              )
+              .show()
+          }
         }
       ) {
         Text(if (photoPath == null) "Add receipt photo" else "Retake photo")

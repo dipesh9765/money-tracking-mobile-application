@@ -47,7 +47,7 @@ The parser applies these rules in order ([SmsParserTest](app/src/test/java/com/e
 
 1. **Sender** must contain one of the user's sender ids (case-insensitive substring; blank ids never match).
 2. **OTP and verification messages** are dropped.
-3. **Direction** is the keyword that appears *first* (`debited`, `spent`, `paid` ... vs `credited`, `received`, `refund` ...), after removing the product names "credit card" and "debit card". No keyword means "not a transaction".
+3. **Direction** is the keyword that appears *first* (`debited`, `spent`, `paid` ... vs `credited`, `received`, `refund` ...), after removing the product names "credit card" and "debit card". No keyword means "not a transaction". A debit that says it failed, was declined or was unsuccessful, or that it "will be" debited, is not a transaction either (an "if it failed" footer does not count).
 4. **Amount** is the first `Rs` / `INR` / `₹` figure that is not preceded (within 28 characters) by balance words such as `Avl Bal`, `limit`, `outstanding`.
 5. **Merchant** follows `at / to / for / VPA / info:` for debits and `from / by / VPA / info:` for credits; account references (`A/c XX1234`) are skipped.
 6. **Bank** is the stable middle of the sender id (`CF-HASTIB-S` → `HASTIB`).

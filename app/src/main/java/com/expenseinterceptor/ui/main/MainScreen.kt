@@ -65,6 +65,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +86,7 @@ import com.expenseinterceptor.domain.usecase.CategoryShare
 import com.expenseinterceptor.domain.usecase.ExpenseSummary
 import com.expenseinterceptor.domain.usecase.PersonOwed
 import com.expenseinterceptor.ui.components.CategoryIconTile
+import com.expenseinterceptor.ui.components.Receipts
 import com.expenseinterceptor.ui.components.openInMaps
 import com.expenseinterceptor.ui.quickadd.QuickAddScreen
 import com.expenseinterceptor.ui.quickadd.QuickAddViewModel
@@ -145,10 +147,10 @@ fun MainScreen(
   transfer: TransferViewModel,
   onShare: (ExportResult) -> Unit,
 ) {
-  var currentScreen by remember { mutableStateOf(MainSubScreen.HOME) }
+  var currentScreen by rememberSaveable { mutableStateOf(MainSubScreen.HOME) }
   val scanViewModel: ScanViewModel = hiltViewModel()
   val addViewModel: QuickAddViewModel = hiltViewModel()
-  var showAdd by remember { mutableStateOf(false) }
+  var showAdd by rememberSaveable { mutableStateOf(false) }
   var showRange by remember { mutableStateOf(false) }
 
   val state by transactions.state.collectAsState()
@@ -156,6 +158,7 @@ fun MainScreen(
   val customCategories by transactions.customCategories.collectAsState()
   val transferState by transfer.state.collectAsState()
 
+  val context = LocalContext.current
   val snackbarHostState = remember { SnackbarHostState() }
   val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
   var showShareOptions by remember { mutableStateOf(false) }
@@ -384,6 +387,7 @@ fun MainScreen(
           onConfirm = {
             showDeleteConfirm = false
             transactions.deleteAllExpenses()
+            Receipts.deleteExcept(context, keep = emptySet())
           },
           onDismiss = { showDeleteConfirm = false },
         )
@@ -609,12 +613,13 @@ private fun PersonOwedRow(owed: PersonOwed) {
     verticalAlignment = Alignment.CenterVertically
   ) {
     Text(
-      "${owed.name}  ${formatCurrency(owed.amount)}",
+      if (owed.amount.isPositive) "${owed.name}  ${formatCurrency(owed.amount)}"
+      else "${owed.name}  ${formatCurrency(-owed.amount)} repaid beyond what is listed",
       style = MaterialTheme.typography.bodyLarge,
       modifier = Modifier.weight(1f)
     )
     // A person with no name has nobody to remind.
-    if (owed.name != ExpenseSummary.UNNAMED) {
+    if (owed.name != ExpenseSummary.UNNAMED && owed.amount.isPositive) {
       TextButton(
         onClick = {
           val text =

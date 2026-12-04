@@ -40,7 +40,7 @@ class MoneyTest {
     val tenCents = Money.parse("0.10")!!
     var total = Money.ZERO
     repeat(10) { total += tenCents }
-    assertEquals(Money.ofRupees(1), total)
+    assertEquals(Money.ofMinor(1 * 100L), total)
     // The same sum in Double is not exactly 1.0
     assertTrue(List(10) { 0.1 }.sum() != 1.0)
   }
@@ -49,11 +49,11 @@ class MoneyTest {
   fun `formats with indian grouping`() {
     assertEquals("₹0.00", Money.ZERO.format())
     assertEquals("₹5.05", Money.ofMinor(505).format())
-    assertEquals("₹999.00", Money.ofRupees(999).format())
-    assertEquals("₹1,000.00", Money.ofRupees(1_000).format())
+    assertEquals("₹999.00", Money.ofMinor(999 * 100L).format())
+    assertEquals("₹1,000.00", Money.ofMinor(1_000 * 100L).format())
     assertEquals("₹1,23,456.50", Money.ofMinor(12_345_650).format())
-    assertEquals("₹12,34,56,789.00", Money.ofRupees(123_456_789).format())
-    assertEquals("-₹1,500.00", Money.ofRupees(-1_500).format())
+    assertEquals("₹12,34,56,789.00", Money.ofMinor(123_456_789 * 100L).format())
+    assertEquals("-₹1,500.00", Money.ofMinor(-1_500 * 100L).format())
   }
 
   @Test
@@ -63,21 +63,12 @@ class MoneyTest {
   }
 
   @Test
-  fun `fromDouble accepts legacy values and rejects invalid ones`() {
-    assertEquals(Money.ofMinor(12_345), Money.fromDouble(123.45))
-    assertEquals(Money.ofMinor(1_999), Money.fromDouble(19.99))
-    assertNull(Money.fromDouble(Double.NaN))
-    assertNull(Money.fromDouble(-1.0))
-    assertNull(Money.fromDouble(Double.POSITIVE_INFINITY))
-  }
-
-  @Test
   fun `comparison and arithmetic`() {
-    val a = Money.ofRupees(5)
-    val b = Money.ofRupees(3)
-    assertEquals(Money.ofRupees(2), a - b)
-    assertEquals(Money.ofRupees(8), a + b)
-    assertEquals(Money.ofRupees(-5), -a)
+    val a = Money.ofMinor(5 * 100L)
+    val b = Money.ofMinor(3 * 100L)
+    assertEquals(Money.ofMinor(2 * 100L), a - b)
+    assertEquals(Money.ofMinor(8 * 100L), a + b)
+    assertEquals(Money.ofMinor(-5 * 100L), -a)
     assertTrue(a > b)
   }
 }

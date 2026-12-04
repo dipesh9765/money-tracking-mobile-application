@@ -12,6 +12,7 @@ import com.expenseinterceptor.domain.port.LocationProvider
 import com.expenseinterceptor.domain.repository.ExpenseRepository
 import com.expenseinterceptor.domain.repository.SaveResult
 import com.expenseinterceptor.domain.sms.SmsFingerprint
+import com.expenseinterceptor.domain.sms.SmsParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import javax.inject.Inject
@@ -162,9 +163,7 @@ constructor(
         )
       when (repository.save(expense)) {
         is SaveResult.Saved -> {
-          if (state.trustMerchant && state.type == TransactionType.DEBIT) {
-            settings.trust(expense.merchant, expense.category)
-          }
+          if (state.trustMerchant) trust(expense)
           _uiState.update { it.copy(isSaving = false, isSaved = true) }
         }
         SaveResult.Duplicate ->
@@ -175,10 +174,17 @@ constructor(
     }
   }
 
+  /** Later debits from this merchant are saved without asking, if it names one payee. */
+  private fun trust(expense: Expense) {
+    if (!expense.isCredit && SmsParser.namesAPayee(expense.merchant)) {
+      settings.trust(expense.merchant, expense.category)
+    }
+  }
+
   /** Fills in the category last used for this merchant, unless the user has chosen one. */
   private fun suggestCategory(merchant: String) {
     suggestion?.cancel()
-    if (merchant.isBlank()) return
+    if (!SmsParser.namesAPayee(merchant)) return
     suggestion =
       viewModelScope.launch {
         val remembered = repository.lastCategoryFor(merchant.trim()) ?: return@launch

@@ -27,7 +27,7 @@ Two copies leave the app's private storage, both on purpose:
 To restore after a reinstall, Android restores the database by itself when Google backup is on, or you pick `expense-backup.csv` under Backup & restore. See [ADR 0005](docs/adr/0005-backups.md).
 
 ## Deleting your data
-"Delete all" in the menu removes every expense. Uninstalling the app removes the database and settings.
+"Delete all" in the menu removes every expense and receipt photo. A photo belonging to a single deleted or edited transaction is removed the next time the app starts, once it is an hour old. Uninstalling the app removes the database and settings.
 
 ## Permissions
 `RECEIVE_SMS`, `READ_SMS` and `POST_NOTIFICATIONS`, plus `RECEIVE_BOOT_COMPLETED` for the backup job. `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` and `ACCESS_BACKGROUND_LOCATION` are used only if you turn on "Save payment locations". See the [README](README.md#permissions) and [ADR 0004](docs/adr/0004-sms-permissions-and-distribution.md).

@@ -8,6 +8,7 @@ import com.expenseinterceptor.domain.port.DetectedTransaction
 import com.expenseinterceptor.domain.port.ExpenseNotifier
 import com.expenseinterceptor.domain.repository.ExpenseRepository
 import com.expenseinterceptor.domain.sms.SmsFingerprint
+import com.expenseinterceptor.domain.sms.SmsParser
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +37,7 @@ class AutoSaveTrusted(
 
   override fun start(detected: DetectedTransaction): Job? {
     val tx = detected.transaction
-    if (tx.type != TransactionType.DEBIT) return null
+    if (tx.type != TransactionType.DEBIT || !SmsParser.namesAPayee(tx.merchant)) return null
     val category = settings.trustedCategory(tx.merchant) ?: return null
     return scope.launch {
       val expense =

@@ -112,7 +112,13 @@ class NewFeaturesLogicTest {
   fun `the period before a whole month is the previous month, otherwise the same length`() {
     val ranges = TestTime.RANGES
     val march = ranges.currentMonth()
-    assertEquals(ranges.shiftMonth(march, -1), ranges.previous(march))
+    // Today is 15 March, so the running month is compared with 1 to 15 February.
+    assertEquals(
+      DateRange(TestTime.millis(2026, 2, 1, 0), TestTime.millis(2026, 2, 16, 0)),
+      ranges.previous(march),
+    )
+    val february = ranges.shiftMonth(march, -1)
+    assertEquals(ranges.shiftMonth(february, -1), ranges.previous(february))
 
     val tenDays = DateRange(march.startMillis, march.startMillis + 10 * 86_400_000L)
     assertEquals(

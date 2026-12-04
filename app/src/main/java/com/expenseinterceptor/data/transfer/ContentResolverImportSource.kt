@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
@@ -35,12 +36,14 @@ constructor(@ApplicationContext private val context: Context) : ImportSource {
       resolver.query(parsed, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
         if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
       }
-    if (size != null && size > ImportSource.MAX_BYTES) {
-      throw IOException("File is larger than ${ImportSource.MAX_BYTES / BYTES_PER_MB} MB")
-    }
+    if (size != null && size > ImportSource.MAX_BYTES) throw IOException(TOO_LARGE)
     val mime = resolver.getType(parsed).orEmpty()
     val stream = resolver.openInputStream(parsed) ?: throw IOException("Could not open file")
-    return ImportFile(stream, importKindOf(mime, displayName(parsed)))
+    // Some providers report no size, so the limit is enforced while reading too.
+    return ImportFile(
+      LimitedInputStream(stream, ImportSource.MAX_BYTES),
+      importKindOf(mime, displayName(parsed)),
+    )
   }
 
   private fun displayName(uri: Uri): String =
@@ -48,9 +51,24 @@ constructor(@ApplicationContext private val context: Context) : ImportSource {
       .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
       ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getString(0) else null }
       ?: uri.lastPathSegment.orEmpty()
+}
 
-  private companion object {
-    const val BYTES_PER_MB = 1024 * 1024
+private val TOO_LARGE = "File is larger than ${ImportSource.MAX_BYTES / (1024 * 1024)} MB"
+
+/** Throws [IOException] once more than [limit] bytes have been read. */
+internal class LimitedInputStream(input: InputStream, private val limit: Long) :
+  FilterInputStream(input) {
+
+  private var total = 0L
+
+  override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+
+  override fun read(b: ByteArray, off: Int, len: Int): Int =
+    super.read(b, off, len).also { if (it > 0) count(it) }
+
+  private fun count(bytes: Int) {
+    total += bytes
+    if (total > limit) throw IOException(TOO_LARGE)
   }
 }
 

@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -32,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,27 +59,37 @@ class MainActivity : ComponentActivity() {
   @Inject lateinit var settings: AppSettings
 
   // The lock covers the screen until the phone's own PIN, pattern or fingerprint is entered, and
-  // comes back every time the app has been out of sight.
-  private var unlocked by mutableStateOf(false)
-  private var authenticating = false
+  // comes back when the app has been out of sight.
+  private val lock: LockViewModel by viewModels()
   private val unlock =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-      authenticating = false
-      if (result.resultCode == Activity.RESULT_OK) unlocked = true else finish()
+      val success = result.resultCode == Activity.RESULT_OK
+      lock.authenticationEnded(success)
+      if (!success) finish()
     }
 
   override fun onStart() {
     super.onStart()
-    when {
-      !settings.appLock.value -> unlocked = true
-      !unlocked && !authenticating -> authenticate()
-    }
+    transactions.refreshPeriod()
+    if (lock.shown(SystemClock.elapsedRealtime(), settings.appLock.value)) authenticate()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    lock.resumed()
   }
 
   override fun onStop() {
     super.onStop()
-    if (!authenticating) unlocked = false
+    lock.hidden(SystemClock.elapsedRealtime(), isChangingConfigurations)
     ExpenseWidgetProvider.refresh(this)
+  }
+
+  // Every camera, picker and permission request goes through here.
+  @Deprecated("Deprecated in Java")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    lock.openedForResult()
+    @Suppress("DEPRECATION") super.startActivityForResult(intent, requestCode, options)
   }
 
   private fun authenticate() {
@@ -85,10 +98,10 @@ class MainActivity : ComponentActivity() {
         ?.createConfirmDeviceCredentialIntent("Expense Interceptor", "Unlock to see your money")
     if (intent == null) {
       // The phone has no screen lock any more, so there is nothing to ask for.
-      unlocked = true
+      lock.authenticationEnded(success = true)
       return
     }
-    authenticating = true
+    lock.authenticationStarted()
     unlock.launch(intent)
   }
 
@@ -100,16 +113,25 @@ class MainActivity : ComponentActivity() {
       ExpenseInterceptorTheme {
         var permissionsGranted by remember { mutableStateOf(checkPermissions()) }
         val lockOn by settings.appLock.collectAsState()
+        // Keeps the figures out of the recent-apps thumbnail and screenshots while the lock is on.
+        LaunchedEffect(lockOn) {
+          if (lockOn) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+          else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        // Holds which screen and form were open while the lock screen replaces them.
+        val screens = rememberSaveableStateHolder()
 
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-          if (lockOn && !unlocked) {
+          if (lockOn && !lock.unlocked) {
             LockedScreen(onUnlock = ::authenticate)
           } else if (permissionsGranted) {
-            MainScreen(
-              transactions = transactions,
-              transfer = transfer,
-              onShare = ::share,
-            )
+            screens.SaveableStateProvider("main") {
+              MainScreen(
+                transactions = transactions,
+                transfer = transfer,
+                onShare = ::share,
+              )
+            }
           } else {
             PermissionScreen(onPermissionsGranted = { permissionsGranted = true })
           }

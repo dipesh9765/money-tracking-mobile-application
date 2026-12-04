@@ -84,10 +84,15 @@ class SmsParser @Inject constructor() {
     val credit = CREDIT_WORDS.find(scrubbed)?.range?.first ?: Int.MAX_VALUE
     return when {
       debit == Int.MAX_VALUE && credit == Int.MAX_VALUE -> null
-      debit <= credit -> TransactionType.DEBIT
+      // A reversal that mentions the failure is still money in, so only debits are dropped.
+      debit <= credit -> TransactionType.DEBIT.takeUnless { moneyDidNotLeave(scrubbed) }
       else -> TransactionType.CREDIT
     }
   }
+
+  /** True for a payment that failed or has not happened yet. "If it failed" footers are ignored. */
+  private fun moneyDidNotLeave(text: String): Boolean =
+    NOT_COMPLETED.containsMatchIn(CONDITIONAL.replace(text, " "))
 
   /** First currency-marked amount that is not a balance, limit or due figure. */
   fun extractAmount(text: String): Money? =
@@ -131,6 +136,11 @@ class SmsParser @Inject constructor() {
 
   companion object {
     const val UNKNOWN_MERCHANT = "Unknown Merchant"
+
+    /** False for blanks and the placeholder, which stand for many different payees. */
+    fun namesAPayee(merchant: String): Boolean =
+      merchant.isNotBlank() && !merchant.trim().equals(UNKNOWN_MERCHANT, ignoreCase = true)
+
     const val UNKNOWN_BANK = "Unknown Bank"
 
     /** Parts in a sender like `CF-HASTIB-S`: operator prefix, bank id, category suffix. */
@@ -147,6 +157,12 @@ class SmsParser @Inject constructor() {
         RegexOption.IGNORE_CASE
       )
     private val CARD_PRODUCT = Regex("""\b(credit|debit|cr|dr)\s+card\b""", RegexOption.IGNORE_CASE)
+    private val CONDITIONAL = Regex("""\bif\b[^.]*""", RegexOption.IGNORE_CASE)
+    private val NOT_COMPLETED =
+      Regex(
+        """\b(failed|declined|unsuccessful|will be (auto[- ]?)?(debited|deducted|charged))\b""",
+        RegexOption.IGNORE_CASE,
+      )
     private val DEBIT_WORDS =
       Regex(
         """\b(debited|debit|spent|paid|purchase|withdrawn|withdrawal|sent|payment|deducted|charged|dr)\b""",

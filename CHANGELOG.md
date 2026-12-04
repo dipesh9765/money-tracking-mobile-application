@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Fixed
+- Failed, declined, unsuccessful and "will be debited" messages are no longer read as payments.
+- "Unknown Merchant" can no longer be saved automatically or lend its category to other payments.
+- The owed list adds up to the owed total, including repayments with no name.
+- Category totals in the text export add up to Spent (splits, loans and refunds were counted wrongly).
+- Receipt photos are deleted with "Delete all"; photos no transaction uses are removed at the next start.
+- With app lock on, the recent-apps thumbnail and screenshots are blocked. Rotating, the camera and file pickers no longer lock the app, and the open screen or add form survives an unlock.
+- Scan Old SMS keys messages on their send time, as the live receiver does, so a late SMS is not added twice.
+- Editing no longer changes a removed or imported category to Other.
+- The 5 MB import limit also applies when the file provider reports no size.
+- The running month is compared with the same days of the month before, and the list moves to a new month on its own.
+- A CSV file is read as CSV even when its provider calls it an Excel file.
+- Receipt previews load in the background and upright; a phone with no camera app shows a message.
+
+### Development
+- Lint skips test sources, where its analyser crashed. Unused instrumented-test and Room testing dependencies, test-only money helpers and PROGRESS.md are gone.
+
 ### Removed
 - The Dashboard tab, its charts and filters, and the Vico chart library. The app opens on the transaction list, and the bottom navigation bar is gone.
 

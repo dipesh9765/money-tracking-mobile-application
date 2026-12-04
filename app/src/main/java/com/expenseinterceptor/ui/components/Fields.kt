@@ -52,6 +52,21 @@ fun FilledField(
 }
 
 /**
+ * The own category chips: [custom], plus [kept] when it is neither built in nor in that list (a
+ * removed or imported name), so a form never loses it.
+ */
+fun categoryChoices(custom: List<String>, kept: String): List<String> =
+  if (
+    kept == ExpenseCategory.UNCATEGORIZED ||
+      kept in custom ||
+      ExpenseCategory.entries.any { it.displayName == kept }
+  ) {
+    custom
+  } else {
+    custom + kept
+  }
+
+/**
  * The categories in one scrolling row, each in its own colour, so the form stays short. [custom]
  * are the names the user added; they share the "Other" colours.
  */

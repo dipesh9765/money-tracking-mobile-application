@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
@@ -28,6 +30,19 @@ object Receipts {
   private const val FOLDER = "receipts"
   private const val MAX_SIDE = 1024
 
+  /** Younger files may belong to a transaction that is still being edited. */
+  const val ORPHAN_AGE_MILLIS = 60 * 60 * 1000L
+
+  fun hasAny(context: Context): Boolean = !File(context.filesDir, FOLDER).list().isNullOrEmpty()
+
+  /** Deletes photos not named in [keep] and last written before [olderThan]. */
+  fun deleteExcept(context: Context, keep: Set<String>, olderThan: Long = Long.MAX_VALUE) {
+    File(context.filesDir, FOLDER)
+      .listFiles()
+      ?.filter { it.name !in keep && it.lastModified() < olderThan }
+      ?.forEach { it.delete() }
+  }
+
   /** A new empty file name for the camera to write to. */
   fun newName(): String = "${UUID.randomUUID()}.jpg"
 
@@ -46,10 +61,26 @@ object Receipts {
         .also { BitmapFactory.decodeFile(file.path, it) }
     var sample = 1
     while (bounds.outWidth / sample > MAX_SIDE || bounds.outHeight / sample > MAX_SIDE) sample *= 2
-    return BitmapFactory.decodeFile(
-      file.path,
-      BitmapFactory.Options().apply { inSampleSize = sample },
-    )
+    val bitmap =
+      BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+    return bitmap?.let { upright(it, file) }
+  }
+
+  /** Cameras store the sensor's picture and say in EXIF how far to turn it. */
+  private fun upright(bitmap: Bitmap, file: File): Bitmap {
+    val degrees =
+      when (
+        runCatching { ExifInterface(file.path) }
+          .getOrNull()
+          ?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+      ) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> return bitmap
+      }
+    val turn = Matrix().apply { postRotate(degrees) }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
   }
 
   /** Opens the full photo in the gallery app. */
