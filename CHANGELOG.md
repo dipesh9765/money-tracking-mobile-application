@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Google Play
+- The application ID is now `io.github.dipesh9765.expensetracker` and the app is called Expense Tracker (version 2.0.0). It installs beside an older copy; move data with "Back up now" and "Restore from file".
+- First run explains SMS access and links the privacy policy before asking. The app can be used without it, and Settings can turn it on later.
+- `ACCESS_BACKGROUND_LOCATION` is removed. A place is saved only while the app is in use. Turning places on shows an explanation first.
+- Publishing notes in `docs/play/README.md`; the release workflow also builds the Android App Bundle.
+
 ### Fixed
 - Failed, declined, unsuccessful and "will be debited" messages are no longer read as payments.
 - "Unknown Merchant" can no longer be saved automatically or lend its category to other payments.

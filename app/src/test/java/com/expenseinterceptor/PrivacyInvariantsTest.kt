@@ -23,6 +23,11 @@ class PrivacyInvariantsTest {
   }
 
   @Test
+  fun `location is never read in the background, which the Play listing relies on`() {
+    assertFalse(manifest.contains("android.permission.ACCESS_BACKGROUND_LOCATION"))
+  }
+
+  @Test
   fun `no network or analytics libraries are on the classpath`() {
     val build =
       File("build.gradle.kts").readText() + File("../gradle/libs.versions.toml").readText()

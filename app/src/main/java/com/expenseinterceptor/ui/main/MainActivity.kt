@@ -22,28 +22,34 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.expenseinterceptor.data.transfer.ExportResult
 import com.expenseinterceptor.domain.port.AppSettings
+import com.expenseinterceptor.ui.components.SMS_DISCLOSURE
+import com.expenseinterceptor.ui.components.openPrivacyPolicy
 import com.expenseinterceptor.ui.theme.ExpenseInterceptorTheme
 import com.expenseinterceptor.widget.ExpenseWidgetProvider
 import dagger.hilt.android.AndroidEntryPoint
@@ -95,7 +101,7 @@ class MainActivity : ComponentActivity() {
   private fun authenticate() {
     val intent =
       getSystemService(KeyguardManager::class.java)
-        ?.createConfirmDeviceCredentialIntent("Expense Interceptor", "Unlock to see your money")
+        ?.createConfirmDeviceCredentialIntent("Expense Tracker", "Unlock to see your money")
     if (intent == null) {
       // The phone has no screen lock any more, so there is nothing to ask for.
       lock.authenticationEnded(success = true)
@@ -111,7 +117,9 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       ExpenseInterceptorTheme {
-        var permissionsGranted by remember { mutableStateOf(checkPermissions()) }
+        val onboarded by settings.onboarded.collectAsState()
+        // Someone who already granted access in system settings is not asked again.
+        val granted = remember { checkPermissions() }
         val lockOn by settings.appLock.collectAsState()
         // Keeps the figures out of the recent-apps thumbnail and screenshots while the lock is on.
         LaunchedEffect(lockOn) {
@@ -124,7 +132,7 @@ class MainActivity : ComponentActivity() {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           if (lockOn && !lock.unlocked) {
             LockedScreen(onUnlock = ::authenticate)
-          } else if (permissionsGranted) {
+          } else if (onboarded || granted) {
             screens.SaveableStateProvider("main") {
               MainScreen(
                 transactions = transactions,
@@ -133,7 +141,7 @@ class MainActivity : ComponentActivity() {
               )
             }
           } else {
-            PermissionScreen(onPermissionsGranted = { permissionsGranted = true })
+            PermissionScreen(onDone = settings::setOnboarded)
           }
         }
       }
@@ -191,102 +199,66 @@ private fun LockedScreen(onUnlock: () -> Unit) {
   }
 }
 
-/** Screen for requesting permissions. */
+/**
+ * First run: says what SMS access is used for before asking, and works without it. Either answer
+ * leads to the app.
+ */
 @Composable
-fun PermissionScreen(onPermissionsGranted: () -> Unit) {
-  val permissions = buildList {
-    add(Manifest.permission.RECEIVE_SMS)
-    add(Manifest.permission.READ_SMS)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      add(Manifest.permission.POST_NOTIFICATIONS)
-    }
-  }
-
-  var allGranted by remember { mutableStateOf(false) }
-
+fun PermissionScreen(onDone: () -> Unit) {
+  val context = LocalContext.current
   val permissionLauncher =
     rememberLauncherForActivityResult(
       contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-      allGranted = results.all { it.value }
-      if (allGranted) {
-        onPermissionsGranted()
-      }
+    ) {
+      onDone()
     }
-
-  LaunchedEffect(allGranted) {
-    if (allGranted) {
-      onPermissionsGranted()
-    }
-  }
 
   Column(
-    modifier = Modifier.fillMaxSize().padding(32.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center
+    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
   ) {
     Text(
-      text = "Permissions needed",
+      text = "Detect payments from bank SMS",
       style = MaterialTheme.typography.headlineMedium,
-      fontWeight = FontWeight.Bold
+      fontWeight = FontWeight.Bold,
+      textAlign = TextAlign.Center
     )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
     Surface(
       modifier = Modifier.fillMaxWidth(),
       color = MaterialTheme.colorScheme.surfaceContainerLow,
       shape = MaterialTheme.shapes.large
     ) {
-      Column(modifier = Modifier.padding(20.dp)) {
-        PermissionItem(
-          title = "SMS Permission",
-          description = "Required to detect bank transaction SMS messages automatically."
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        PermissionItem(
-          title = "Notification Permission",
-          description = "Required to alert you when a new expense is detected."
+      Column(
+        modifier = Modifier.padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        Text(SMS_DISCLOSURE, style = MaterialTheme.typography.bodyMedium)
+        Text(
+          "Notifications are used to tell you when a payment is detected.",
+          style = MaterialTheme.typography.bodyMedium
         )
       }
     }
-
-    Spacer(modifier = Modifier.height(32.dp))
-
+    TextButton(onClick = { openPrivacyPolicy(context) }) { Text("Privacy policy") }
     Button(
-      onClick = { permissionLauncher.launch(permissions.toTypedArray()) },
-      modifier = Modifier.fillMaxWidth().height(52.dp),
+      onClick = { permissionLauncher.launch(smsPermissions()) },
+      modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
       shape = RoundedCornerShape(12.dp)
     ) {
-      Text("Grant permissions", style = MaterialTheme.typography.titleMedium)
+      Text("Agree and continue", style = MaterialTheme.typography.titleMedium)
     }
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    Text(
-      text =
-        "The app has no internet access. Android backup and the backup folder you choose can still copy your data.",
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      textAlign = TextAlign.Center
-    )
+    TextButton(onClick = onDone) { Text("Not now, I will add payments myself") }
   }
 }
 
-/** Individual permission explanation item. */
-@Composable
-private fun PermissionItem(title: String, description: String) {
-  Column {
-    Text(
-      text = title,
-      style = MaterialTheme.typography.titleMedium,
-      fontWeight = FontWeight.SemiBold
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-      text = description,
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-  }
-}
+/** What detecting payments asks for. */
+internal fun smsPermissions(): Array<String> =
+  buildList {
+      add(Manifest.permission.RECEIVE_SMS)
+      add(Manifest.permission.READ_SMS)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        add(Manifest.permission.POST_NOTIFICATIONS)
+      }
+    }
+    .toTypedArray()

@@ -1,4 +1,4 @@
-# Expense Interceptor
+# Expense Tracker
 
 **A privacy-first Android app that reads bank transaction SMS on the device, turns them into categorised expenses in two taps, and never talks to a server.**
 
@@ -17,7 +17,7 @@ A bank texts you "Rs.1,234.50 debited from A/c XX1234 at BIG BAZAAR". The app re
 - **Privacy is enforced by tests, not just promised.** A build fails if the manifest gains `INTERNET`, the backup rules include more than the database and sender list, an HTTP library appears, or code logs through `Log.d`/`println`. Notifications are private on the lock screen. See [PRIVACY.md](PRIVACY.md).
 - **No duplicates.** Live SMS, inbox rescans and file imports all converge on the same rows through a message fingerprint and a content check ([ADR 0003](docs/adr/0003-sms-dedupe-key.md)).
 - **Lossless data portability.** CSV and Excel exports include bank and direction and re-import identically; CSV output is hardened against spreadsheet formula injection from hostile SMS text.
-- **Tooling and CI.** Layered architecture with ports and use cases, Hilt, Room with exported schemas and tested migrations, 215 tests, detekt with an empty baseline, Android Lint, ktfmt, a coverage gate, R8, and CI.
+- **Tooling and CI.** Layered architecture with ports and use cases, Hilt, Room with exported schemas and tested migrations, 217 tests, detekt with an empty baseline, Android Lint, ktfmt, a coverage gate, R8, and CI.
 
 ## Features
 
@@ -90,13 +90,13 @@ echo "sdk.dir=/path/to/Android/Sdk" > local.properties   # Android Studio does t
 ./gradlew assembleDebug                                   # app/build/outputs/apk/debug
 ```
 
-Install the APK, grant **SMS** and **Notification** permissions, then open the overflow menu → **Bank senders** and add the id your bank uses (for `VM-HDFCBK-S` add `HDFCBK`).
+Install the APK, agree to **SMS** and **Notification** access (or skip it and add payments by hand), then open the overflow menu → **Bank senders** and add the id your bank uses (for `VM-HDFCBK-S` add `HDFCBK`).
 
 ### Commands
 
 | Command | What it does |
 | :-- | :-- |
-| `./gradlew testDebugUnitTest` | 215 JVM tests (Robolectric for Room, receiver and UI smoke tests) |
+| `./gradlew testDebugUnitTest` | 217 JVM tests (Robolectric for Room, receiver and UI smoke tests) |
 | `./gradlew koverHtmlReportDebug` | Coverage report in `app/build/reports/kover` |
 | `./gradlew spotlessApply` | Format with ktfmt |
 | `./gradlew detekt lintDebug` | Static analysis |
@@ -114,7 +114,6 @@ Push a version tag (`git tag v1.1.0 && git push origin v1.1.0`) and the [release
 | `READ_SMS` | Backfill from the inbox ("Scan old SMS") |
 | `POST_NOTIFICATIONS` | Show the "tap to categorise" notification |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | Only if you turn on "Save payment locations" in Settings |
-| `ACCESS_BACKGROUND_LOCATION` | Lets that setting work while the app is closed, which is when most payment SMS arrive. You grant it in the app's system settings |
 | `RECEIVE_BOOT_COMPLETED` | Keep the daily backup job after a reboot |
 
 There is no `INTERNET` permission; CI fails if one appears.
@@ -123,7 +122,7 @@ There is no `INTERNET` permission; CI fails if one appears.
 
 | Area | What is in place |
 | :-- | :-- |
-| Tests | 215 tests: parser tables, money, date ranges (including DST and zones), CSV/Excel round trips and error paths, use cases, every view model (Turbine), Room against real SQLite, **v1→v5, v2→v5 and v4→v5 migrations**, the receiver driven by real SMS PDUs, and a smoke test that boots the real activity with the real Hilt graph |
+| Tests | 217 tests: parser tables, money, date ranges (including DST and zones), CSV/Excel round trips and error paths, use cases, every view model (Turbine), Room against real SQLite, **v1→v5, v2→v5 and v4→v5 migrations**, the receiver driven by real SMS PDUs, and a smoke test that boots the real activity with the real Hilt graph |
 | Mutation spot check | Breaking the formula guard or the debit/credit order fails 14 tests |
 | Coverage | Kover, 79.4% of non-UI lines, 75% enforced in CI |
 | Static analysis | ktfmt (Spotless), detekt with **no baseline**, Android Lint with `abortOnError` |
@@ -133,8 +132,8 @@ There is no `INTERNET` permission; CI fails if one appears.
 ## Known limitations
 
 - Not run on a physical device in this overhaul: the SMS receiver, notification permission flow, Android 13+ prompts, PDF rendering and the minified release APK were verified through Robolectric and builds only. Smoke-test on a phone before sharing an APK.
-- `READ_SMS` and `RECEIVE_SMS` are restricted permissions on Google Play; this app is meant to be sideloaded ([ADR 0004](docs/adr/0004-sms-permissions-and-distribution.md)).
-- Payment places are the phone's last known position, taken when the SMS arrives and ignored if older than 10 minutes. Android may return nothing while the app is closed unless Location is set to "Allow all the time". The place is where the phone was, which can differ from the shop.
+- `READ_SMS` and `RECEIVE_SMS` are restricted permissions on Google Play. Publishing needs a declaration under the money management exception, which Google reviews ([ADR 0006](docs/adr/0006-google-play.md), [publishing notes](docs/play/README.md)).
+- Payment places are the phone's last known position, ignored if older than 10 minutes, and saved only while the app is in use: a payment you add, or one you open within 10 minutes of its SMS. Payments saved without asking usually have none. The place is where the phone was, which can differ from the shop.
 - Receipt photos, the app lock setting, own categories and trusted merchants are not in the backups, so a restored phone starts without them. The CSV and Excel files carry notes, names, accounts and places but not photos.
 - App lock covers the main screen only; the Quick Add form opened from a notification and the home-screen widget are not locked. A camera or file picker the app opened may stay up for 2 minutes before the app asks again.
 - Parsing is heuristic and tuned for Indian bank formats. A new bank format may need a parser rule; add a row to `SmsParserTest` first.

@@ -38,6 +38,14 @@ class SharedPrefsAppSettings(private val prefs: SharedPreferences) : AppSettings
   private val _appLock = MutableStateFlow(prefs.getBoolean(KEY_LOCK, false))
   override val appLock: StateFlow<Boolean> = _appLock.asStateFlow()
 
+  private val _onboarded = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDED, false))
+  override val onboarded: StateFlow<Boolean> = _onboarded.asStateFlow()
+
+  override fun setOnboarded() {
+    _onboarded.value = true
+    prefs.edit().putBoolean(KEY_ONBOARDED, true).apply()
+  }
+
   private val _saveLocation = MutableStateFlow(prefs.getBoolean(KEY_LOCATION, false))
   override val saveLocation: StateFlow<Boolean> = _saveLocation.asStateFlow()
 
@@ -97,6 +105,7 @@ class SharedPrefsAppSettings(private val prefs: SharedPreferences) : AppSettings
     const val KEY_CATEGORIES = "custom_categories"
     const val KEY_TRUSTED = "trusted_merchants"
     const val KEY_LOCK = "app_lock"
+    const val KEY_ONBOARDED = "onboarded"
     const val KEY_LOCATION = "save_location"
     const val TAB = '\t'
     const val MAX_CATEGORY_LENGTH = 24

@@ -1,6 +1,6 @@
 # ADR 0004: Use SMS permissions directly and distribute outside Google Play
 
-Status: accepted
+Status: replaced by [ADR 0006](0006-google-play.md)
 
 ## Context
 Reading bank messages needs `RECEIVE_SMS` and `READ_SMS`. Google Play treats both as restricted permissions: an app may request them only if it is the default SMS or assistant handler (or fits a short list of exceptions). A personal expense tracker does not qualify.

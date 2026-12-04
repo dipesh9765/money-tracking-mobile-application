@@ -12,11 +12,11 @@ android {
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "com.expenseinterceptor"
+    applicationId = "io.github.dipesh9765.expensetracker"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = 3
+    versionName = "2.0.0"
   }
 
   // Signing secrets come from the environment (CI) or ~/.gradle/gradle.properties, never source.
