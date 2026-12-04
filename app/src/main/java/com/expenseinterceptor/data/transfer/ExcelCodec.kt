@@ -61,6 +61,11 @@ class ExcelCodec @Inject constructor(private val zone: ZoneId) {
         row.createCell(Col.TYPE).setCellValue(e.type.name)
         row.createCell(Col.SHARE).setCellValue(e.share.name)
         row.createCell(Col.MY_SHARE).setCellValue(e.myShare?.toPlainString().orEmpty())
+        row.createCell(Col.PERSON).setCellValue(e.person.orEmpty())
+        row.createCell(Col.ACCOUNT).setCellValue(e.account.orEmpty())
+        row.createCell(Col.NOTE).setCellValue(e.note.orEmpty())
+        row.createCell(Col.LATITUDE).setCellValue(TransferFormat.coordinateText(e.latitude))
+        row.createCell(Col.LONGITUDE).setCellValue(TransferFormat.coordinateText(e.longitude))
       }
       TransferFormat.HEADERS.indices.forEach { sheet.setColumnWidth(it, COLUMN_WIDTH) }
       workbook.write(output)
@@ -99,6 +104,11 @@ class ExcelCodec @Inject constructor(private val zone: ZoneId) {
             type = text(row.getCell(Col.TYPE)),
             share = text(row.getCell(Col.SHARE)),
             myShare = text(row.getCell(Col.MY_SHARE)),
+            person = text(row.getCell(Col.PERSON)),
+            account = text(row.getCell(Col.ACCOUNT)),
+            note = text(row.getCell(Col.NOTE)),
+            latitude = text(row.getCell(Col.LATITUDE)),
+            longitude = text(row.getCell(Col.LONGITUDE)),
           )
         if (raw == EMPTY_ROW) continue
         when (val result = parser.parse(index + 1, raw)) {

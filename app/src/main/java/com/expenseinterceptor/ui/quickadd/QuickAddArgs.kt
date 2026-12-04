@@ -14,6 +14,9 @@ data class QuickAddArgs(
   val bank: String,
   val type: TransactionType,
   val timestamp: Long,
+  val account: String? = null,
+  val latitude: Double? = null,
+  val longitude: Double? = null,
 ) {
   fun writeTo(intent: Intent) {
     intent
@@ -23,6 +26,10 @@ data class QuickAddArgs(
       .putExtra(BANK, bank)
       .putExtra(TYPE, type.name)
       .putExtra(TIMESTAMP, timestamp)
+    account?.let { intent.putExtra(ACCOUNT, it) }
+    if (latitude != null && longitude != null) {
+      intent.putExtra(LATITUDE, latitude).putExtra(LONGITUDE, longitude)
+    }
   }
 
   companion object {
@@ -32,6 +39,9 @@ data class QuickAddArgs(
     private const val BANK = "extra_bank"
     private const val TYPE = "extra_transaction_type"
     private const val TIMESTAMP = "extra_timestamp"
+    private const val ACCOUNT = "extra_account"
+    private const val LATITUDE = "extra_latitude"
+    private const val LONGITUDE = "extra_longitude"
 
     /** Returns null when the intent was not produced by [writeTo] (for example a bare launch). */
     fun from(intent: Intent): QuickAddArgs? {
@@ -43,6 +53,10 @@ data class QuickAddArgs(
         bank = intent.getStringExtra(BANK).orEmpty(),
         type = TransactionType.fromText(intent.getStringExtra(TYPE)),
         timestamp = intent.getLongExtra(TIMESTAMP, System.currentTimeMillis()),
+        account = intent.getStringExtra(ACCOUNT),
+        latitude = intent.getDoubleExtra(LATITUDE, Double.NaN).takeIf { intent.hasExtra(LATITUDE) },
+        longitude =
+          intent.getDoubleExtra(LONGITUDE, Double.NaN).takeIf { intent.hasExtra(LONGITUDE) },
       )
     }
   }

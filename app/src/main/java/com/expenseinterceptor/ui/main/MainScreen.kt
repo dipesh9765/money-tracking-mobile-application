@@ -1,5 +1,6 @@
 package com.expenseinterceptor.ui.main
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,12 +65,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,13 +83,19 @@ import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
 import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.usecase.CategoryShare
+import com.expenseinterceptor.domain.usecase.ExpenseSummary
+import com.expenseinterceptor.domain.usecase.PersonOwed
 import com.expenseinterceptor.ui.components.CategoryIconTile
+import com.expenseinterceptor.ui.components.Receipts
+import com.expenseinterceptor.ui.components.openInMaps
 import com.expenseinterceptor.ui.quickadd.QuickAddScreen
 import com.expenseinterceptor.ui.quickadd.QuickAddViewModel
 import com.expenseinterceptor.ui.scan.ScanSmsScreen
 import com.expenseinterceptor.ui.scan.ScanViewModel
 import com.expenseinterceptor.ui.settings.BackupScreen
+import com.expenseinterceptor.ui.settings.RecurringScreen
 import com.expenseinterceptor.ui.settings.SendersScreen
+import com.expenseinterceptor.ui.settings.SettingsScreen
 import com.expenseinterceptor.ui.theme.categoryStyle
 import com.expenseinterceptor.ui.theme.creditColor
 import com.expenseinterceptor.ui.theme.floatingBarColor
@@ -102,7 +112,9 @@ private enum class MainSubScreen {
   HOME,
   SCAN,
   SENDERS,
-  BACKUP
+  BACKUP,
+  RECURRING,
+  SETTINGS
 }
 
 /** Formats an amount as Indian Rupee currency. */
@@ -135,16 +147,18 @@ fun MainScreen(
   transfer: TransferViewModel,
   onShare: (ExportResult) -> Unit,
 ) {
-  var currentScreen by remember { mutableStateOf(MainSubScreen.HOME) }
+  var currentScreen by rememberSaveable { mutableStateOf(MainSubScreen.HOME) }
   val scanViewModel: ScanViewModel = hiltViewModel()
   val addViewModel: QuickAddViewModel = hiltViewModel()
-  var showAdd by remember { mutableStateOf(false) }
+  var showAdd by rememberSaveable { mutableStateOf(false) }
   var showRange by remember { mutableStateOf(false) }
 
   val state by transactions.state.collectAsState()
   val editState by transactions.editState.collectAsState()
+  val customCategories by transactions.customCategories.collectAsState()
   val transferState by transfer.state.collectAsState()
 
+  val context = LocalContext.current
   val snackbarHostState = remember { SnackbarHostState() }
   val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
   var showShareOptions by remember { mutableStateOf(false) }
@@ -201,6 +215,12 @@ fun MainScreen(
         onClose = { currentScreen = MainSubScreen.HOME },
         onRestore = { importFileLauncher.launch("*/*") },
       )
+    }
+    MainSubScreen.RECURRING -> {
+      RecurringScreen(onClose = { currentScreen = MainSubScreen.HOME })
+    }
+    MainSubScreen.SETTINGS -> {
+      SettingsScreen(onClose = { currentScreen = MainSubScreen.HOME })
     }
     MainSubScreen.HOME -> {
       Scaffold(
@@ -267,6 +287,20 @@ fun MainScreen(
                     },
                   )
                   DropdownMenuItem(
+                    text = { Text("Repeat payments") },
+                    onClick = {
+                      showOverflow = false
+                      currentScreen = MainSubScreen.RECURRING
+                    },
+                  )
+                  DropdownMenuItem(
+                    text = { Text("Settings") },
+                    onClick = {
+                      showOverflow = false
+                      currentScreen = MainSubScreen.SETTINGS
+                    },
+                  )
+                  DropdownMenuItem(
                     text = { Text("Delete all") },
                     onClick = {
                       showOverflow = false
@@ -310,6 +344,7 @@ fun MainScreen(
       editState?.let { edit ->
         ExpenseEditSheet(
           state = edit,
+          customCategories = customCategories,
           onDismiss = { transactions.dismissEditing() },
           onCategoryChange = transactions::updateEditCategory,
           onBankChange = transactions::updateEditBank,
@@ -318,7 +353,10 @@ fun MainScreen(
           onMerchantChange = transactions::updateEditMerchant,
           onTitleChange = transactions::updateEditTitle,
           onShareChange = transactions::updateEditShare,
-          onMyShareChange = transactions::updateEditMyShare
+          onMyShareChange = transactions::updateEditMyShare,
+          onPersonChange = transactions::updateEditPerson,
+          onNoteChange = transactions::updateEditNote,
+          onPhotoChange = transactions::updateEditPhoto,
         )
       }
 
@@ -349,6 +387,7 @@ fun MainScreen(
           onConfirm = {
             showDeleteConfirm = false
             transactions.deleteAllExpenses()
+            Receipts.deleteExcept(context, keep = emptySet())
           },
           onDismiss = { showDeleteConfirm = false },
         )
@@ -436,7 +475,8 @@ private fun TransactionsContent(
         spent = state.summary.spent,
         received = state.summary.received,
         count = state.summary.count,
-        categories = state.categories
+        categories = state.categories,
+        previous = state.previous,
       )
     }
     if (state.owed.isPositive || state.owedOnly) {
@@ -446,6 +486,11 @@ private fun TransactionsContent(
           showingOwed = state.owedOnly,
           onClick = { viewModel.showOwedOnly(!state.owedOnly) }
         )
+      }
+      if (state.owedOnly) {
+        items(state.owedByPerson, key = { "owes-${it.name}" }, contentType = { "person" }) {
+          PersonOwedRow(it)
+        }
       }
     }
 
@@ -484,7 +529,13 @@ private fun TransactionsContent(
 
 /** The headline number and a bar showing which categories it went to. */
 @Composable
-private fun Figures(spent: Money, received: Money, count: Int, categories: List<CategoryShare>) {
+private fun Figures(
+  spent: Money,
+  received: Money,
+  count: Int,
+  categories: List<CategoryShare>,
+  previous: PreviousPeriod?,
+) {
   Column(
     modifier =
       Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp)
@@ -503,6 +554,13 @@ private fun Figures(spent: Money, received: Money, count: Int, categories: List<
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    previous?.let {
+      Text(
+        compareText(spent, it),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+      )
+    }
     if (categories.isNotEmpty()) {
       Spacer(modifier = Modifier.height(12.dp))
       CategoryBar(categories)
@@ -532,6 +590,47 @@ private fun CategoryBar(categories: List<CategoryShare>) {
         color = categoryStyle(ExpenseCategory.fromDisplayName(part.category)).ink,
         maxLines = 1
       )
+    }
+  }
+}
+
+/** "₹2,300.00 more than October", or "the same as" when nothing changed. */
+private fun compareText(spent: Money, previous: PreviousPeriod): String {
+  val difference = spent - previous.spent
+  return when {
+    difference.isPositive -> "${formatCurrency(difference)} more than ${previous.title}"
+    difference == Money.ZERO -> "Same as ${previous.title}"
+    else -> "${formatCurrency(-difference)} less than ${previous.title}"
+  }
+}
+
+/** One person who owes the user money, with a button that shares a reminder message. */
+@Composable
+private fun PersonOwedRow(owed: PersonOwed) {
+  val context = LocalContext.current
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Text(
+      if (owed.amount.isPositive) "${owed.name}  ${formatCurrency(owed.amount)}"
+      else "${owed.name}  ${formatCurrency(-owed.amount)} repaid beyond what is listed",
+      style = MaterialTheme.typography.bodyLarge,
+      modifier = Modifier.weight(1f)
+    )
+    // A person with no name has nobody to remind.
+    if (owed.name != ExpenseSummary.UNNAMED && owed.amount.isPositive) {
+      TextButton(
+        onClick = {
+          val text =
+            "Hi ${owed.name}, a reminder that you owe me ${formatCurrency(owed.amount)}. Thanks!"
+          val send =
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+          context.startActivity(Intent.createChooser(send, "Remind ${owed.name}"))
+        }
+      ) {
+        Text("Remind")
+      }
     }
   }
 }
@@ -635,7 +734,11 @@ private fun ExpenseItemContent(expense: Expense, onClick: () -> Unit) {
         overflow = TextOverflow.Ellipsis
       )
       Text(
-        text = "${expense.category}, ${formatTime(expense.timestamp)}",
+        text =
+          buildString {
+            append("${expense.category}, ${formatTime(expense.timestamp)}")
+            expense.account?.let { append(", A/c $it") }
+          },
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -659,6 +762,26 @@ private fun ExpenseItemContent(expense: Expense, onClick: () -> Unit) {
         Text(it, style = MaterialTheme.typography.bodySmall, color = owedColor())
       }
     }
+
+    val latitude = expense.latitude
+    val longitude = expense.longitude
+    if (latitude != null && longitude != null) {
+      val context = LocalContext.current
+      IconButton(
+        onClick = {
+          if (!openInMaps(context, latitude, longitude, expense.merchant)) {
+            android.widget.Toast.makeText(
+                context,
+                "No map app found",
+                android.widget.Toast.LENGTH_SHORT
+              )
+              .show()
+          }
+        }
+      ) {
+        Icon(Icons.Default.Place, contentDescription = "Show where you paid on the map")
+      }
+    }
   }
 }
 
@@ -667,8 +790,9 @@ private fun shareLabel(expense: Expense): String? =
   when (expense.share) {
     Share.MINE -> null
     Share.SPLIT -> "Split, your part ${formatCurrency(expense.counted)}"
-    Share.LENT -> "Lent"
-    Share.REPAYMENT -> "Repayment"
+    Share.LENT -> expense.person?.let { "Lent to $it" } ?: "Lent"
+    Share.REPAYMENT -> expense.person?.let { "Repayment from $it" } ?: "Repayment"
+    Share.REFUND -> "Refund"
   }
 
 /** Shown when the list is empty. [searching] says whether a search or the dates caused it. */

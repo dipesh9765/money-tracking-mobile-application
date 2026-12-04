@@ -65,13 +65,9 @@ constructor(
       appendLine("Transactions: ${summary.count}")
       appendLine()
       appendLine("By category (spent):")
-      expenses
-        .filter { !it.isCredit }
-        .groupBy { it.category }
-        .mapValues { (_, items) -> items.fold(Money.ZERO) { sum, e -> sum + e.amount } }
-        .entries
-        .sortedByDescending { it.value }
-        .forEach { (category, amount) -> appendLine("  $category: ${amount.format()}") }
+      ExpenseSummary.categoryTotals(expenses).forEach { (category, amount) ->
+        appendLine("  $category: ${amount.format()}")
+      }
       appendLine()
       appendLine("Transactions:")
       expenses.forEach { e ->

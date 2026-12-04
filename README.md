@@ -17,7 +17,7 @@ A bank texts you "Rs.1,234.50 debited from A/c XX1234 at BIG BAZAAR". The app re
 - **Privacy is enforced by tests, not just promised.** A build fails if the manifest gains `INTERNET`, the backup rules include more than the database and sender list, an HTTP library appears, or code logs through `Log.d`/`println`. Notifications are private on the lock screen. See [PRIVACY.md](PRIVACY.md).
 - **No duplicates.** Live SMS, inbox rescans and file imports all converge on the same rows through a message fingerprint and a content check ([ADR 0003](docs/adr/0003-sms-dedupe-key.md)).
 - **Lossless data portability.** CSV and Excel exports include bank and direction and re-import identically; CSV output is hardened against spreadsheet formula injection from hostile SMS text.
-- **Tooling and CI.** Layered architecture with ports and use cases, Hilt, Room with exported schemas and tested migrations, 160 tests, detekt with an empty baseline, Android Lint, ktfmt, a coverage gate, R8, and CI.
+- **Tooling and CI.** Layered architecture with ports and use cases, Hilt, Room with exported schemas and tested migrations, 215 tests, detekt with an empty baseline, Android Lint, ktfmt, a coverage gate, R8, and CI.
 
 ## Features
 
@@ -28,6 +28,15 @@ A bank texts you "Rs.1,234.50 debited from A/c XX1234 at BIG BAZAAR". The app re
 | Bank senders | Add or remove the sender ids you trust in the app (no source edits). Defaults cover common Indian banks |
 | Transactions | Date range, search by merchant, title, bank or category (totals follow the search), add a transaction by hand from the top bar, swipe to delete with undo, tap to edit merchant, title, category, bank and direction, totals for spent and received |
 | Shared and lent money | Mark a payment as Split (you enter your part) or Lent, and a credit as Repayment. Only your part counts as spent, a repayment is not income, and the summary shows what is owed to you across all dates |
+| Names on owed money | Split, Lent and Repayment take a name. Tap the amber banner to see who owes what, with a Remind button that shares a message |
+| Refunds | A credit can be marked Refund; it lowers what you spent (and its category) instead of counting as money received |
+| Remembered categories | A merchant you categorised before gets the same category next time. Tick "Save later payments to this merchant without asking" and later debits from it are saved with a quiet notification |
+| Compare and accounts | The Spent figure says how much more or less than the month before. The account or card digits in the SMS ("A/c XX1234") are saved, shown on the row and searchable |
+| Repeat payments | Overflow menu: rent, EMIs and subscriptions found from payments about a month apart, with the next due date |
+| Your own categories | Add or remove categories in Settings; they sit beside the built-in ones |
+| Notes and receipts | A note on any transaction, and a receipt photo taken from the edit sheet (kept in the app's private storage) |
+| Payment places | Optional. The phone's last known location when a payment arrives is saved; a pin on the row, or the edit sheet, opens it in Google Maps |
+| App lock and widget | Optional lock using the phone's PIN, pattern or fingerprint. A home-screen widget shows this month's spending |
 | Scan old SMS | Backfill a date range from the inbox; shows which messages are new and which are already saved, and adds only the ones you tick |
 | Backup | Android backup of the database, plus a daily CSV to a folder you choose (not Google Drive); restore from that file after a reinstall |
 | Export | Formatted text, CSV, Excel (.xlsx), PDF through the share sheet; files are deleted after a day |
@@ -87,7 +96,7 @@ Install the APK, grant **SMS** and **Notification** permissions, then open the o
 
 | Command | What it does |
 | :-- | :-- |
-| `./gradlew testDebugUnitTest` | 143 JVM tests (Robolectric for Room, receiver and UI smoke tests) |
+| `./gradlew testDebugUnitTest` | 215 JVM tests (Robolectric for Room, receiver and UI smoke tests) |
 | `./gradlew koverHtmlReportDebug` | Coverage report in `app/build/reports/kover` |
 | `./gradlew spotlessApply` | Format with ktfmt |
 | `./gradlew detekt lintDebug` | Static analysis |
@@ -104,6 +113,9 @@ Push a version tag (`git tag v1.1.0 && git push origin v1.1.0`) and the [release
 | `RECEIVE_SMS` | Be told when a bank SMS arrives |
 | `READ_SMS` | Backfill from the inbox ("Scan old SMS") |
 | `POST_NOTIFICATIONS` | Show the "tap to categorise" notification |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | Only if you turn on "Save payment locations" in Settings |
+| `ACCESS_BACKGROUND_LOCATION` | Lets that setting work while the app is closed, which is when most payment SMS arrive. You grant it in the app's system settings |
+| `RECEIVE_BOOT_COMPLETED` | Keep the daily backup job after a reboot |
 
 There is no `INTERNET` permission; CI fails if one appears.
 
@@ -111,7 +123,7 @@ There is no `INTERNET` permission; CI fails if one appears.
 
 | Area | What is in place |
 | :-- | :-- |
-| Tests | 160 tests: parser tables, money, date ranges (including DST and zones), CSV/Excel round trips and error paths, use cases, every view model (Turbine), Room against real SQLite, **v1→v4 and v2→v4 migrations**, the receiver driven by real SMS PDUs, and a smoke test that boots the real activity with the real Hilt graph |
+| Tests | 215 tests: parser tables, money, date ranges (including DST and zones), CSV/Excel round trips and error paths, use cases, every view model (Turbine), Room against real SQLite, **v1→v5, v2→v5 and v4→v5 migrations**, the receiver driven by real SMS PDUs, and a smoke test that boots the real activity with the real Hilt graph |
 | Mutation spot check | Breaking the formula guard or the debit/credit order fails 14 tests |
 | Coverage | Kover, 79.4% of non-UI lines, 75% enforced in CI |
 | Static analysis | ktfmt (Spotless), detekt with **no baseline**, Android Lint with `abortOnError` |
@@ -122,6 +134,9 @@ There is no `INTERNET` permission; CI fails if one appears.
 
 - Not run on a physical device in this overhaul: the SMS receiver, notification permission flow, Android 13+ prompts, PDF rendering and the minified release APK were verified through Robolectric and builds only. Smoke-test on a phone before sharing an APK.
 - `READ_SMS` and `RECEIVE_SMS` are restricted permissions on Google Play; this app is meant to be sideloaded ([ADR 0004](docs/adr/0004-sms-permissions-and-distribution.md)).
+- Payment places are the phone's last known position, taken when the SMS arrives and ignored if older than 10 minutes. Android may return nothing while the app is closed unless Location is set to "Allow all the time". The place is where the phone was, which can differ from the shop.
+- Receipt photos, the app lock setting, own categories and trusted merchants are not in the backups, so a restored phone starts without them. The CSV and Excel files carry notes, names, accounts and places but not photos.
+- App lock covers the main screen only; the Quick Add form opened from a notification and the home-screen widget are not locked. A camera or file picker the app opened may stay up for 2 minutes before the app asks again.
 - Parsing is heuristic and tuned for Indian bank formats. A new bank format may need a parser rule; add a row to `SmsParserTest` first.
 - Two byte-identical SMS on the same UTC day collapse into one expense (see ADR 0003). Real bank messages carry balances or references, which makes this rare.
 - The database is not encrypted (ADR 0002). Anyone with the unlocked device or root can read it.

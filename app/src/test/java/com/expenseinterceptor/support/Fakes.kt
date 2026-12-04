@@ -9,6 +9,7 @@ import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.model.Money
 import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
+import com.expenseinterceptor.domain.port.AppSettings
 import com.expenseinterceptor.domain.port.BackupScheduler
 import com.expenseinterceptor.domain.port.BackupSettings
 import com.expenseinterceptor.domain.port.BackupSink
@@ -16,6 +17,8 @@ import com.expenseinterceptor.domain.port.BackupState
 import com.expenseinterceptor.domain.port.DetectedTransaction
 import com.expenseinterceptor.domain.port.ExpenseNotifier
 import com.expenseinterceptor.domain.port.ExportFileStore
+import com.expenseinterceptor.domain.port.GeoPoint
+import com.expenseinterceptor.domain.port.LocationProvider
 import com.expenseinterceptor.domain.port.PdfReportWriter
 import com.expenseinterceptor.domain.port.RawSms
 import com.expenseinterceptor.domain.port.SenderSettings
@@ -61,6 +64,11 @@ fun expense(
   id: Long = 0,
   share: Share = Share.MINE,
   myShare: String? = null,
+  person: String? = null,
+  account: String? = null,
+  note: String? = null,
+  latitude: Double? = null,
+  longitude: Double? = null,
 ) =
   Expense(
     id = id,
@@ -74,6 +82,11 @@ fun expense(
     dedupeKey = dedupeKey,
     share = share,
     myShare = myShare?.let { Money.parse(it) },
+    person = person,
+    account = account,
+    note = note,
+    latitude = latitude,
+    longitude = longitude,
   )
 
 /** In-memory repository with the same duplicate rules as the Room implementation. */
@@ -139,8 +152,58 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     rows.value = emptyList()
   }
 
+  override suspend fun lastCategoryFor(merchant: String): String? =
+    rows.value
+      .filter { it.merchant.equals(merchant, ignoreCase = true) && it.category != "Uncategorized" }
+      .maxWithOrNull(compareBy<Expense> { it.timestamp }.thenBy { it.id })
+      ?.category
+
   override suspend fun existingDedupeKeys(keys: Collection<String>): Set<String> =
     rows.value.mapNotNull { it.dedupeKey }.filter { it in keys }.toSet()
+}
+
+class FakeAppSettings : AppSettings {
+  private val _categories = MutableStateFlow<List<String>>(emptyList())
+  override val customCategories: StateFlow<List<String>> = _categories.asStateFlow()
+  private val _trusted = MutableStateFlow<Map<String, String>>(emptyMap())
+  override val trusted: StateFlow<Map<String, String>> = _trusted.asStateFlow()
+  private val _lock = MutableStateFlow(false)
+  override val appLock: StateFlow<Boolean> = _lock.asStateFlow()
+  private val _location = MutableStateFlow(false)
+  override val saveLocation: StateFlow<Boolean> = _location.asStateFlow()
+
+  override fun addCategory(name: String): Boolean {
+    val cleaned = name.trim()
+    if (cleaned.isEmpty() || _categories.value.any { it.equals(cleaned, true) }) return false
+    _categories.value += cleaned
+    return true
+  }
+
+  override fun removeCategory(name: String) {
+    _categories.value -= name
+  }
+
+  override fun trustedCategory(merchant: String): String? = _trusted.value[merchant.lowercase()]
+
+  override fun trust(merchant: String, category: String) {
+    _trusted.value += merchant.lowercase() to category
+  }
+
+  override fun untrust(merchant: String) {
+    _trusted.value -= merchant.lowercase()
+  }
+
+  override fun setAppLock(on: Boolean) {
+    _lock.value = on
+  }
+
+  override fun setSaveLocation(on: Boolean) {
+    _location.value = on
+  }
+}
+
+class FakeLocation(var point: GeoPoint? = null) : LocationProvider {
+  override fun current(): GeoPoint? = point
 }
 
 class FakeSenderSettings(initial: List<String> = listOf("HDFCBK", "IDFCFB")) : SenderSettings {
@@ -213,6 +276,12 @@ class FakeNotifier : ExpenseNotifier {
 
   override fun notifyDetected(detected: DetectedTransaction) {
     notifications += detected
+  }
+
+  val saved = mutableListOf<Pair<DetectedTransaction, String>>()
+
+  override fun notifySaved(detected: DetectedTransaction, category: String) {
+    saved += detected to category
   }
 }
 

@@ -2,15 +2,18 @@ package com.expenseinterceptor.ui.quickadd
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -23,20 +26,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.expenseinterceptor.domain.model.TransactionType
+import com.expenseinterceptor.domain.sms.SmsParser
 import com.expenseinterceptor.ui.components.CategoryRow
 import com.expenseinterceptor.ui.components.FilledField
 import com.expenseinterceptor.ui.components.ShareChoice
+import com.expenseinterceptor.ui.components.categoryChoices
 
 /** Quick Add form, shown as a bottom sheet over whatever is behind it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickAddScreen(viewModel: QuickAddViewModel, onDismiss: () -> Unit, onSaved: () -> Unit) {
   val uiState by viewModel.uiState.collectAsState()
+  val customCategories by viewModel.customCategories.collectAsState()
 
   // Handle successful save
   LaunchedEffect(uiState.isSaved) {
@@ -87,15 +96,21 @@ fun QuickAddScreen(viewModel: QuickAddViewModel, onDismiss: () -> Unit, onSaved:
         label = "Merchant / Description"
       )
 
-      CategoryRow(selected = uiState.category, onSelect = viewModel::updateCategory)
+      CategoryRow(
+        selected = uiState.category,
+        custom = categoryChoices(customCategories, uiState.category),
+        onSelect = viewModel::updateCategory
+      )
 
       ShareChoice(
         type = uiState.type,
         share = uiState.share,
         myShare = uiState.myShare,
+        person = uiState.person,
         amountText = uiState.amount,
         onShare = viewModel::updateShare,
         onMyShare = viewModel::updateMyShare,
+        onPerson = viewModel::updatePerson,
       )
 
       FilledField(
@@ -103,6 +118,32 @@ fun QuickAddScreen(viewModel: QuickAddViewModel, onDismiss: () -> Unit, onSaved:
         onValueChange = viewModel::updateTitle,
         label = "Title (optional)"
       )
+
+      FilledField(
+        value = uiState.note,
+        onValueChange = viewModel::updateNote,
+        label = "Note (optional)"
+      )
+
+      if (uiState.type == TransactionType.DEBIT && SmsParser.namesAPayee(uiState.merchant)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier =
+            Modifier.fillMaxWidth()
+              .toggleable(
+                value = uiState.trustMerchant,
+                role = Role.Checkbox,
+                onValueChange = viewModel::updateTrust,
+              )
+        ) {
+          Checkbox(checked = uiState.trustMerchant, onCheckedChange = null)
+          Text(
+            "Save later payments to this merchant without asking",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(start = 12.dp)
+          )
+        }
+      }
 
       if (uiState.errorMessage != null) {
         Text(

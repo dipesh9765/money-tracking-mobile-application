@@ -45,6 +45,8 @@ class RoomExpenseRepository @Inject constructor(private val dao: ExpenseDao) : E
 
   override suspend fun deleteAll() = dao.deleteAll()
 
+  override suspend fun lastCategoryFor(merchant: String): String? = dao.lastCategoryFor(merchant)
+
   override suspend fun existingDedupeKeys(keys: Collection<String>): Set<String> =
     keys
       .distinct()

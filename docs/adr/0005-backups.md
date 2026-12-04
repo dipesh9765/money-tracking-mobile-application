@@ -16,4 +16,5 @@ Android deletes an app's private data when the app is uninstalled. The owner rei
 - The database holds the text of bank SMS, and it now goes to the owner's Google account when Google backup is on. Turning backup off in Android settings stops that, and the folder backup still works. PRIVACY.md says this.
 - The CSV has no SMS text or duplicate key, so a restore from file loses the original SMS body. A restore from Google backup keeps everything.
 - After a reinstall the folder permission is gone, so the owner picks `expense-backup.csv` once. Android does not let a fresh install read an old folder on its own.
+- Receipt photos, own categories, trusted merchants and the app lock and location switches live outside the database and the sender list, so neither backup carries them. Notes, names, accounts and places are database columns and are in both backups.
 - The file is rewritten in place. A crash during the write loses that day's copy, and the previous day's is already overwritten.

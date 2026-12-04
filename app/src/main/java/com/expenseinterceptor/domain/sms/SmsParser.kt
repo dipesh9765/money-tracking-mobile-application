@@ -10,6 +10,8 @@ data class ParsedTransaction(
   val merchant: String,
   val bank: String,
   val type: TransactionType,
+  /** Last digits of the account or card, when the message names one. */
+  val account: String? = null,
 )
 
 /** Why a message was not turned into a transaction. */
@@ -48,9 +50,14 @@ class SmsParser @Inject constructor() {
         merchant = extractMerchant(text, type),
         bank = extractBank(sender),
         type = type,
+        account = extractAccount(text),
       )
     )
   }
+
+  /** Last four digits of "A/c XX1234", "card ending 1234" and the like, or null. */
+  fun extractAccount(text: String): String? =
+    ACCOUNT.find(text)?.groupValues?.get(1)?.takeLast(ACCOUNT_DIGITS)
 
   /**
    * Sender ids look like `VM-HDFCBK-S`: a rotating operator prefix, a stable bank id and an
@@ -77,10 +84,15 @@ class SmsParser @Inject constructor() {
     val credit = CREDIT_WORDS.find(scrubbed)?.range?.first ?: Int.MAX_VALUE
     return when {
       debit == Int.MAX_VALUE && credit == Int.MAX_VALUE -> null
-      debit <= credit -> TransactionType.DEBIT
+      // A reversal that mentions the failure is still money in, so only debits are dropped.
+      debit <= credit -> TransactionType.DEBIT.takeUnless { moneyDidNotLeave(scrubbed) }
       else -> TransactionType.CREDIT
     }
   }
+
+  /** True for a payment that failed or has not happened yet. "If it failed" footers are ignored. */
+  private fun moneyDidNotLeave(text: String): Boolean =
+    NOT_COMPLETED.containsMatchIn(CONDITIONAL.replace(text, " "))
 
   /** First currency-marked amount that is not a balance, limit or due figure. */
   fun extractAmount(text: String): Money? =
@@ -124,6 +136,11 @@ class SmsParser @Inject constructor() {
 
   companion object {
     const val UNKNOWN_MERCHANT = "Unknown Merchant"
+
+    /** False for blanks and the placeholder, which stand for many different payees. */
+    fun namesAPayee(merchant: String): Boolean =
+      merchant.isNotBlank() && !merchant.trim().equals(UNKNOWN_MERCHANT, ignoreCase = true)
+
     const val UNKNOWN_BANK = "Unknown Bank"
 
     /** Parts in a sender like `CF-HASTIB-S`: operator prefix, bank id, category suffix. */
@@ -131,6 +148,7 @@ class SmsParser @Inject constructor() {
     private const val LEAD_IN_CHARS = 28
     private const val MIN_MERCHANT_LENGTH = 2
     private const val MAX_MERCHANT_LENGTH = 60
+    private const val ACCOUNT_DIGITS = 4
 
     private val WHITESPACE = Regex("""\s+""")
     private val OTP =
@@ -139,6 +157,12 @@ class SmsParser @Inject constructor() {
         RegexOption.IGNORE_CASE
       )
     private val CARD_PRODUCT = Regex("""\b(credit|debit|cr|dr)\s+card\b""", RegexOption.IGNORE_CASE)
+    private val CONDITIONAL = Regex("""\bif\b[^.]*""", RegexOption.IGNORE_CASE)
+    private val NOT_COMPLETED =
+      Regex(
+        """\b(failed|declined|unsuccessful|will be (auto[- ]?)?(debited|deducted|charged))\b""",
+        RegexOption.IGNORE_CASE,
+      )
     private val DEBIT_WORDS =
       Regex(
         """\b(debited|debit|spent|paid|purchase|withdrawn|withdrawal|sent|payment|deducted|charged|dr)\b""",
@@ -185,6 +209,13 @@ class SmsParser @Inject constructor() {
     private val PAYEE_CREDITED =
       Regex(""";\s*$MERCHANT_BODY\s+credited\b""", RegexOption.IGNORE_CASE)
     private val VPA_LABEL = Regex("""^VPA\s+""", RegexOption.IGNORE_CASE)
+    private val ACCOUNT =
+      Regex(
+        """\b(?:a/?c|acct|account|card)\b""" +
+          """(?:\s*(?:no\.?|number|ending(?:\s+(?:with|in))?))?\s*[:\-]?\s*""" +
+          """(?:[Xx*]+\s*)?(\d{3,6})\b""",
+        RegexOption.IGNORE_CASE,
+      )
     private val NOT_A_MERCHANT =
       Regex("""^(your|you|a/?c|ac|account|xx|x+\d|card|the|us|rs|inr)\b""", RegexOption.IGNORE_CASE)
   }

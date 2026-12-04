@@ -19,6 +19,12 @@ fun ExpenseEntity.toDomain(): Expense =
     dedupeKey = dedupeKey,
     share = Share.fromText(share),
     myShare = myShareMinor?.let(Money::ofMinor),
+    person = person,
+    account = account,
+    note = note,
+    photoPath = photoPath,
+    latitude = latitude,
+    longitude = longitude,
   )
 
 fun Expense.toEntity(): ExpenseEntity =
@@ -35,4 +41,10 @@ fun Expense.toEntity(): ExpenseEntity =
     dedupeKey = dedupeKey,
     share = share.name,
     myShareMinor = myShare?.minor,
+    person = person,
+    account = account,
+    note = note,
+    photoPath = photoPath,
+    latitude = latitude,
+    longitude = longitude,
   )

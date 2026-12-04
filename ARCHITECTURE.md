@@ -8,7 +8,7 @@ ui  ──►  domain  ◄──  data / notification / receiver
           └── ports (interfaces) implemented by data
 ```
 
-- `domain/` holds the rules: `Money`, `Expense`, `DateRanges`, `SmsParser`, `SmsFingerprint`, the use cases and the **ports** (`ExpenseRepository`, `SmsInbox`, `ExpenseNotifier`, `SenderSettings`, `ExportFileStore`, `PdfReportWriter`). It does not import `android.*`.
+- `domain/` holds the rules: `Money`, `Expense`, `DateRanges`, `SmsParser`, `SmsFingerprint`, the use cases and the **ports** (`ExpenseRepository`, `SmsInbox`, `ExpenseNotifier`, `SenderSettings`, `AppSettings`, `LocationProvider`, `AutoSave`, `ExportFileStore`, `PdfReportWriter`). It does not import `android.*`.
 - `data/`, `notification/` and `receiver/` implement the ports with Room, the SMS content provider, `NotificationManager`, SharedPreferences and Apache POI.
 - `ui/` renders state. Each screen has a view model that exposes one immutable state object and one-shot events.
 - `di/` has two Hilt modules: `AppModule` (database, clock, zone) and `BindingsModule` (port → implementation).
@@ -47,14 +47,14 @@ The parser applies these rules in order ([SmsParserTest](app/src/test/java/com/e
 
 1. **Sender** must contain one of the user's sender ids (case-insensitive substring; blank ids never match).
 2. **OTP and verification messages** are dropped.
-3. **Direction** is the keyword that appears *first* (`debited`, `spent`, `paid` ... vs `credited`, `received`, `refund` ...), after removing the product names "credit card" and "debit card". No keyword means "not a transaction".
+3. **Direction** is the keyword that appears *first* (`debited`, `spent`, `paid` ... vs `credited`, `received`, `refund` ...), after removing the product names "credit card" and "debit card". No keyword means "not a transaction". A debit that says it failed, was declined or was unsuccessful, or that it "will be" debited, is not a transaction either (an "if it failed" footer does not count).
 4. **Amount** is the first `Rs` / `INR` / `₹` figure that is not preceded (within 28 characters) by balance words such as `Avl Bal`, `limit`, `outstanding`.
 5. **Merchant** follows `at / to / for / VPA / info:` for debits and `from / by / VPA / info:` for credits; account references (`A/c XX1234`) are skipped.
 6. **Bank** is the stable middle of the sender id (`CF-HASTIB-S` → `HASTIB`).
 
 ## Data model
 
-One table, `expenses` (schema v4, exported to [`app/schemas`](app/schemas)):
+One table, `expenses` (schema v5, exported to [`app/schemas`](app/schemas)):
 
 | Column | Type | Notes |
 | :-- | :-- | :-- |
@@ -65,10 +65,15 @@ One table, `expenses` (schema v4, exported to [`app/schemas`](app/schemas)):
 | `originalSms` | TEXT | the message, kept for audit; nullable |
 | `transactionType` | TEXT | `DEBIT` / `CREDIT` |
 | `dedupeKey` | TEXT, **unique**, nullable | SHA-256 fingerprint of the SMS; null for manual/imported rows |
-| `share` | TEXT, default `MINE` | `MINE`, `SPLIT`, `LENT` or `REPAYMENT`: how the row counts toward your own spending |
+| `share` | TEXT, default `MINE` | `MINE`, `SPLIT`, `LENT`, `REPAYMENT` or `REFUND`: how the row counts toward your own spending |
 | `myShareMinor` | INTEGER, nullable | your part of a `SPLIT`, in paise |
+| `person` | TEXT, nullable | who owes you for a split, loan or repayment |
+| `account` | TEXT, nullable | last digits of the account or card named in the SMS |
+| `note` | TEXT, nullable | free text |
+| `photoPath` | TEXT, nullable | file name of a receipt photo under the app's `files/receipts` folder |
+| `latitude`, `longitude` | REAL, nullable | where the payment was made, when the user turned that on |
 
-Migrations: 1→2 added `bank` and `transactionType`; 2→3 rebuilt the table for integer money and the new key and index; 3→4 added `share` and `myShareMinor`. All are exercised against real SQLite files in `RoomTest`, and Room's own post-migration schema validation proves the rebuilt table matches the entity.
+Migrations: 1→2 added `bank` and `transactionType`; 2→3 rebuilt the table for integer money and the new key and index; 3→4 added `share` and `myShareMinor`; 4→5 added `person`, `account`, `note`, `photoPath`, `latitude` and `longitude`. All are exercised against real SQLite files in `RoomTest`, and Room's own post-migration schema validation proves the rebuilt table matches the entity.
 
 ## Duplicate handling
 

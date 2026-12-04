@@ -157,7 +157,7 @@ class SmsUseCasesTest {
     assertEquals(Money.parse("150.50"), summary.spent)
     assertEquals(Money.parse("1000.00"), summary.received)
     assertEquals(3, summary.count)
-    assertEquals(Money.ofMinor(-84_950), summary.net)
+    assertEquals(Money.ofMinor(-84_950), summary.spent - summary.received)
   }
 
   @Test

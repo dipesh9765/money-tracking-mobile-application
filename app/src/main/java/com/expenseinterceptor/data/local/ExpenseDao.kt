@@ -46,6 +46,16 @@ abstract class ExpenseDao {
   )
   abstract fun observeOwedMinor(): Flow<Long>
 
+  /** The category last given to [merchant] (any letter case), ignoring unsorted scan rows. */
+  @Query(
+    """
+    SELECT category FROM expenses
+    WHERE merchant = :merchant COLLATE NOCASE AND category != 'Uncategorized'
+    ORDER BY timestamp DESC, id DESC LIMIT 1
+    """
+  )
+  abstract suspend fun lastCategoryFor(merchant: String): String?
+
   @Query("SELECT dedupeKey FROM expenses WHERE dedupeKey IN (:keys)")
   abstract suspend fun existingKeys(keys: List<String>): List<String>
 

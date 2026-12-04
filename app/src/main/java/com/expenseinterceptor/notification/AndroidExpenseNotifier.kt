@@ -18,6 +18,7 @@ import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.domain.port.DetectedTransaction
 import com.expenseinterceptor.domain.port.ExpenseNotifier
 import com.expenseinterceptor.domain.sms.SmsFingerprint
+import com.expenseinterceptor.ui.main.MainActivity
 import com.expenseinterceptor.ui.quickadd.QuickAddActivity
 import com.expenseinterceptor.ui.quickadd.QuickAddArgs
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -67,6 +68,9 @@ class AndroidExpenseNotifier @Inject constructor(@ApplicationContext private val
             bank = tx.bank,
             type = tx.type,
             timestamp = detected.timestamp,
+            account = tx.account,
+            latitude = detected.location?.latitude,
+            longitude = detected.location?.longitude,
           )
           .writeTo(this)
       }
@@ -100,6 +104,39 @@ class AndroidExpenseNotifier @Inject constructor(@ApplicationContext private val
         .setPublicVersion(public)
         .setAutoCancel(true)
         .setContentIntent(pending)
+        .build()
+    NotificationManagerCompat.from(context).notify(id, notification)
+  }
+
+  /** A quiet note that a trusted merchant's payment was saved; tapping it opens the app. */
+  @SuppressLint("MissingPermission")
+  override fun notifySaved(detected: DetectedTransaction, category: String) {
+    if (!canPostNotifications()) return
+    val tx = detected.transaction
+    val id = SmsFingerprint.of(detected.originalSms, detected.timestamp).hashCode()
+    val open =
+      PendingIntent.getActivity(
+        context,
+        id,
+        Intent(context, MainActivity::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+    val public =
+      NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(context.getString(R.string.notification_saved_title))
+        .build()
+    val notification =
+      NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(context.getString(R.string.notification_saved_title))
+        .setContentText("${tx.amount.format()} at ${tx.merchant}, saved as $category")
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setPublicVersion(public)
+        .setAutoCancel(true)
+        .setContentIntent(open)
         .build()
     NotificationManagerCompat.from(context).notify(id, notification)
   }

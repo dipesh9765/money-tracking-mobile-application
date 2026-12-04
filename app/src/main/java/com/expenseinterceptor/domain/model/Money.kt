@@ -53,8 +53,6 @@ value class Money private constructor(val minor: Long) : Comparable<Money> {
 
     fun ofMinor(minor: Long): Money = Money(minor)
 
-    fun ofRupees(rupees: Long): Money = Money(Math.multiplyExact(rupees, PAISE_PER_RUPEE))
-
     /**
      * Parses user, SMS or spreadsheet text such as `1234.5`, `1,23,456.00` or `₹ 99`.
      *
@@ -72,12 +70,6 @@ value class Money private constructor(val minor: Long) : Comparable<Money> {
           .takeIf { it.bitLength() < Long.SIZE_BITS }
           ?.toLong()
       return minor?.takeIf { it <= MAX_MINOR }?.let(::Money)
-    }
-
-    /** Converts a spreadsheet or legacy `Double` rupee value, rounding to the nearest paisa. */
-    fun fromDouble(rupees: Double): Money? {
-      if (rupees.isNaN() || rupees.isInfinite() || rupees < 0) return null
-      return parse(BigDecimal.valueOf(rupees).toPlainString())
     }
 
     private val PLAIN_DECIMAL = Regex("""\d+(\.\d+)?""")

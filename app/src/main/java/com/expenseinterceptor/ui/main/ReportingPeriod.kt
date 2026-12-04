@@ -18,20 +18,34 @@ class ReportingPeriod @Inject constructor(private val ranges: DateRanges) {
   private val _range = MutableStateFlow(ranges.currentMonth())
   val range: StateFlow<DateRange> = _range.asStateFlow()
 
+  private var followsToday = true
+
+  /** Moves on to a new month if the range shown was the current one. */
+  fun refresh() {
+    if (followsToday) _range.value = ranges.currentMonth()
+  }
+
+  private fun choose(range: DateRange) {
+    _range.value = range
+    followsToday = range == ranges.currentMonth()
+  }
+
   /** Moves the first day. [dayMillis] is any instant on the chosen day. */
   fun setStart(dayMillis: Long) {
-    _range.value = ranges.spanningDays(dayMillis, lastDayMillis())
+    choose(ranges.spanningDays(dayMillis, lastDayMillis()))
   }
 
   /** Moves the last day (inclusive). [dayMillis] is any instant on the chosen day. */
   fun setEnd(dayMillis: Long) {
-    _range.value = ranges.spanningDays(_range.value.startMillis, dayMillis)
+    choose(ranges.spanningDays(_range.value.startMillis, dayMillis))
   }
 
   /** Moves to the previous (-1) or next (+1) calendar month. */
   fun shiftMonth(delta: Int) {
-    _range.value = ranges.shiftMonth(_range.value, delta)
+    choose(ranges.shiftMonth(_range.value, delta))
   }
+
+  fun previous(range: DateRange): DateRange = ranges.previous(range)
 
   fun label(range: DateRange): String = ranges.label(range)
 
