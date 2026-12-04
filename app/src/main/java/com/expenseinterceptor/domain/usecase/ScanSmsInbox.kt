@@ -96,5 +96,6 @@ class SaveScannedTransactions @Inject constructor(private val repository: Expens
       bank = detected.transaction.bank,
       originalSms = sms.body,
       dedupeKey = detected.dedupeKey,
+      account = detected.transaction.account,
     )
 }

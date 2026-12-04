@@ -31,4 +31,13 @@ data class ExpenseEntity(
   @ColumnInfo(defaultValue = "MINE") val share: String = "MINE",
   /** The user's own part of a split, in paise. */
   val myShareMinor: Long? = null,
+  /** Who owes the user for a split, loan or repayment. */
+  val person: String? = null,
+  /** Last digits of the account or card named in the SMS. */
+  val account: String? = null,
+  val note: String? = null,
+  /** File name of a receipt photo under the app's private `receipts` folder. */
+  val photoPath: String? = null,
+  val latitude: Double? = null,
+  val longitude: Double? = null,
 )

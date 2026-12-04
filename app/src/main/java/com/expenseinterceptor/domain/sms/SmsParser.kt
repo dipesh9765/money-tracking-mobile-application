@@ -10,6 +10,8 @@ data class ParsedTransaction(
   val merchant: String,
   val bank: String,
   val type: TransactionType,
+  /** Last digits of the account or card, when the message names one. */
+  val account: String? = null,
 )
 
 /** Why a message was not turned into a transaction. */
@@ -48,9 +50,14 @@ class SmsParser @Inject constructor() {
         merchant = extractMerchant(text, type),
         bank = extractBank(sender),
         type = type,
+        account = extractAccount(text),
       )
     )
   }
+
+  /** Last four digits of "A/c XX1234", "card ending 1234" and the like, or null. */
+  fun extractAccount(text: String): String? =
+    ACCOUNT.find(text)?.groupValues?.get(1)?.takeLast(ACCOUNT_DIGITS)
 
   /**
    * Sender ids look like `VM-HDFCBK-S`: a rotating operator prefix, a stable bank id and an
@@ -131,6 +138,7 @@ class SmsParser @Inject constructor() {
     private const val LEAD_IN_CHARS = 28
     private const val MIN_MERCHANT_LENGTH = 2
     private const val MAX_MERCHANT_LENGTH = 60
+    private const val ACCOUNT_DIGITS = 4
 
     private val WHITESPACE = Regex("""\s+""")
     private val OTP =
@@ -185,6 +193,13 @@ class SmsParser @Inject constructor() {
     private val PAYEE_CREDITED =
       Regex(""";\s*$MERCHANT_BODY\s+credited\b""", RegexOption.IGNORE_CASE)
     private val VPA_LABEL = Regex("""^VPA\s+""", RegexOption.IGNORE_CASE)
+    private val ACCOUNT =
+      Regex(
+        """\b(?:a/?c|acct|account|card)\b""" +
+          """(?:\s*(?:no\.?|number|ending(?:\s+(?:with|in))?))?\s*[:\-]?\s*""" +
+          """(?:[Xx*]+\s*)?(\d{3,6})\b""",
+        RegexOption.IGNORE_CASE,
+      )
     private val NOT_A_MERCHANT =
       Regex("""^(your|you|a/?c|ac|account|xx|x+\d|card|the|us|rs|inr)\b""", RegexOption.IGNORE_CASE)
   }

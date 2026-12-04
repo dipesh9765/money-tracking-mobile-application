@@ -169,6 +169,7 @@ class RoomTest {
         ExpenseDatabase.MIGRATION_1_2,
         ExpenseDatabase.MIGRATION_2_3,
         ExpenseDatabase.MIGRATION_3_4,
+        ExpenseDatabase.MIGRATION_4_5,
       )
       .allowMainThreadQueries()
       .build()
@@ -234,8 +235,79 @@ class RoomTest {
   }
 
   @Test
+  fun `version 4 database gains the new columns as empty and keeps its rows`() = runBlocking {
+    legacyDb("v4.db") { db ->
+      db.execSQL(
+        "CREATE TABLE IF NOT EXISTS `expenses` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+          "`amountMinor` INTEGER NOT NULL, `merchant` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+          "`title` TEXT, `timestamp` INTEGER NOT NULL, `originalSms` TEXT, `bank` TEXT NOT NULL, " +
+          "`transactionType` TEXT NOT NULL, `dedupeKey` TEXT, " +
+          "`share` TEXT NOT NULL DEFAULT 'MINE', `myShareMinor` INTEGER)"
+      )
+      db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_expenses_timestamp` ON `expenses` (`timestamp`)"
+      )
+      db.execSQL(
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_expenses_dedupeKey` ON `expenses` (`dedupeKey`)"
+      )
+      db.execSQL(
+        "INSERT INTO expenses VALUES (3, 25000, 'RENT', 'Bills', NULL, ${TestTime.millis(2026, 3, 5)}, NULL, 'HDFCBK', 'DEBIT', NULL, 'SPLIT', 12500)"
+      )
+      db.execSQL("PRAGMA user_version = 4")
+    }
+    val migrated = migrated("v4.db")
+    val row = RoomExpenseRepository(migrated.expenseDao()).list(march).single()
+    assertEquals(Share.SPLIT, row.share)
+    assertEquals(Money.ofMinor(12_500), row.myShare)
+    assertTrue(row.person == null && row.account == null && row.note == null)
+    assertTrue(row.photoPath == null && !row.hasLocation)
+    migrated.close()
+  }
+
+  @Test
+  fun `person, account, note, photo and place survive the database`() = runBlocking {
+    repo.save(
+      expense(
+          person = "Rahul",
+          account = "1234",
+          note = "dinner",
+          latitude = 12.9716,
+          longitude = 77.5946
+        )
+        .copy(photoPath = "a.jpg", share = Share.LENT)
+    )
+    val row = repo.list(march).single()
+    assertEquals("Rahul", row.person)
+    assertEquals("1234", row.account)
+    assertEquals("dinner", row.note)
+    assertEquals("a.jpg", row.photoPath)
+    assertEquals(12.9716, row.latitude!!, 0.0)
+    assertEquals(77.5946, row.longitude!!, 0.0)
+  }
+
+  @Test
+  fun `the last category for a merchant ignores letter case and unsorted scan rows`() =
+    runBlocking {
+      repo.save(
+        expense(merchant = "Swiggy", category = "Food", timestamp = TestTime.millis(2026, 3, 1))
+      )
+      repo.save(
+        expense(merchant = "SWIGGY", category = "Shopping", timestamp = TestTime.millis(2026, 3, 2))
+      )
+      repo.save(
+        expense(
+          merchant = "swiggy",
+          category = "Uncategorized",
+          timestamp = TestTime.millis(2026, 3, 3)
+        )
+      )
+      assertEquals("Shopping", repo.lastCategoryFor("swiggy"))
+      assertEquals(null, repo.lastCategoryFor("Nobody"))
+    }
+
+  @Test
   fun `the exported schema file exists for the current version`() {
-    val schema = File("schemas/com.expenseinterceptor.data.local.ExpenseDatabase/4.json")
+    val schema = File("schemas/com.expenseinterceptor.data.local.ExpenseDatabase/5.json")
     assertTrue("run the build once to export the schema: ${schema.absolutePath}", schema.exists())
   }
 }

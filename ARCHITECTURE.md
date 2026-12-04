@@ -8,7 +8,7 @@ ui  ──►  domain  ◄──  data / notification / receiver
           └── ports (interfaces) implemented by data
 ```
 
-- `domain/` holds the rules: `Money`, `Expense`, `DateRanges`, `SmsParser`, `SmsFingerprint`, the use cases and the **ports** (`ExpenseRepository`, `SmsInbox`, `ExpenseNotifier`, `SenderSettings`, `ExportFileStore`, `PdfReportWriter`). It does not import `android.*`.
+- `domain/` holds the rules: `Money`, `Expense`, `DateRanges`, `SmsParser`, `SmsFingerprint`, the use cases and the **ports** (`ExpenseRepository`, `SmsInbox`, `ExpenseNotifier`, `SenderSettings`, `AppSettings`, `LocationProvider`, `AutoSave`, `ExportFileStore`, `PdfReportWriter`). It does not import `android.*`.
 - `data/`, `notification/` and `receiver/` implement the ports with Room, the SMS content provider, `NotificationManager`, SharedPreferences and Apache POI.
 - `ui/` renders state. Each screen has a view model that exposes one immutable state object and one-shot events.
 - `di/` has two Hilt modules: `AppModule` (database, clock, zone) and `BindingsModule` (port → implementation).
@@ -54,7 +54,7 @@ The parser applies these rules in order ([SmsParserTest](app/src/test/java/com/e
 
 ## Data model
 
-One table, `expenses` (schema v4, exported to [`app/schemas`](app/schemas)):
+One table, `expenses` (schema v5, exported to [`app/schemas`](app/schemas)):
 
 | Column | Type | Notes |
 | :-- | :-- | :-- |
@@ -65,10 +65,15 @@ One table, `expenses` (schema v4, exported to [`app/schemas`](app/schemas)):
 | `originalSms` | TEXT | the message, kept for audit; nullable |
 | `transactionType` | TEXT | `DEBIT` / `CREDIT` |
 | `dedupeKey` | TEXT, **unique**, nullable | SHA-256 fingerprint of the SMS; null for manual/imported rows |
-| `share` | TEXT, default `MINE` | `MINE`, `SPLIT`, `LENT` or `REPAYMENT`: how the row counts toward your own spending |
+| `share` | TEXT, default `MINE` | `MINE`, `SPLIT`, `LENT`, `REPAYMENT` or `REFUND`: how the row counts toward your own spending |
 | `myShareMinor` | INTEGER, nullable | your part of a `SPLIT`, in paise |
+| `person` | TEXT, nullable | who owes you for a split, loan or repayment |
+| `account` | TEXT, nullable | last digits of the account or card named in the SMS |
+| `note` | TEXT, nullable | free text |
+| `photoPath` | TEXT, nullable | file name of a receipt photo under the app's `files/receipts` folder |
+| `latitude`, `longitude` | REAL, nullable | where the payment was made, when the user turned that on |
 
-Migrations: 1→2 added `bank` and `transactionType`; 2→3 rebuilt the table for integer money and the new key and index; 3→4 added `share` and `myShareMinor`. All are exercised against real SQLite files in `RoomTest`, and Room's own post-migration schema validation proves the rebuilt table matches the entity.
+Migrations: 1→2 added `bank` and `transactionType`; 2→3 rebuilt the table for integer money and the new key and index; 3→4 added `share` and `myShareMinor`; 4→5 added `person`, `account`, `note`, `photoPath`, `latitude` and `longitude`. All are exercised against real SQLite files in `RoomTest`, and Room's own post-migration schema validation proves the rebuilt table matches the entity.
 
 ## Duplicate handling
 

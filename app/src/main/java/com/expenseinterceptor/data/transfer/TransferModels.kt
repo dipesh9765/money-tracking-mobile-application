@@ -17,7 +17,12 @@ object TransferFormat {
       "Bank",
       "Type",
       "Share",
-      "MyShare"
+      "MyShare",
+      "Person",
+      "Account",
+      "Note",
+      "Latitude",
+      "Longitude",
     )
 
   /** Files written before bank and type were exported only have these columns. */
@@ -36,7 +41,16 @@ object TransferFormat {
     const val TYPE = 7
     const val SHARE = 8
     const val MY_SHARE = 9
+    const val PERSON = 10
+    const val ACCOUNT = 11
+    const val NOTE = 12
+    const val LATITUDE = 13
+    const val LONGITUDE = 14
   }
 
   const val MAX_FIELD_LENGTH = 2_000
+
+  /** A coordinate as plain text with six decimals (about 10 cm), or empty when there is none. */
+  fun coordinateText(value: Double?): String =
+    value?.let { String.format(java.util.Locale.ROOT, "%.6f", it) }.orEmpty()
 }

@@ -12,6 +12,19 @@
 - Backup folder errors say that Google Drive folders cannot be used, and the Backup screen says that Android backup is what copies the database to Drive.
 
 ### Added
+- Remembered categories: Quick Add fills in the category last used for the same merchant (any letter case), until you pick one yourself.
+- Saved without asking: a "Save later payments to this merchant without asking" tick in Quick Add. Debits from such a merchant are saved in the chosen category the moment the SMS arrives, with a quiet "Expense saved" notification. If the save fails you get the normal notification. Credits and other merchants still ask. Merchants can be removed in Settings.
+- Names on owed money: Split, Lent and Repayment take an optional name. The owed banner opens a per-person list with a Remind button that shares a message.
+- Refunds: a credit can be marked Refund. It lowers Spent and its category total and is not counted as received. CSV and Excel files carry `REFUND` in the Share column.
+- "More than October" line under Spent, comparing with the month before (or the same-length period before a custom range). It follows the search.
+- Account or card digits are read from the SMS ("A/c XX1234", "Card ending 1234"), saved, shown on the row and matched by search.
+- Repeat payments screen: merchants paid three or more times about a month apart for about the same amount, with the next due date.
+- Settings screen: your own categories, merchants saved without asking, app lock and payment locations.
+- Notes on transactions, and a receipt photo from the edit sheet, stored in the app's private `files/receipts` folder.
+- Payment places: with "Save payment locations" on, the phone's last known position is saved when an SMS arrives (or a transaction is added) and shown as a pin on the row and a "View where you paid" button; both open Google Maps or any map app through a `geo:` link. Adds `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` and `ACCESS_BACKGROUND_LOCATION`; there is still no `INTERNET` permission.
+- App lock using the phone's own PIN, pattern or fingerprint (`KeyguardManager`, no new dependency).
+- Home-screen widget with this month's spending (`AppWidgetProvider`, no new dependency).
+- CSV and Excel files gain `Person`, `Account`, `Note`, `Latitude` and `Longitude` columns; files with 6, 8 or 10 columns still import. The database is now version 5 (migration 4→5).
 - Search box on the transaction list. It matches merchant, title, bank and category, and the totals follow it.
 - An add button opens the Quick Add form for a transaction typed in by hand (it records a debit).
 - The edit dialog changes the merchant and title as well as category, bank and direction.
@@ -22,6 +35,7 @@
 - Backup & restore (overflow menu): a daily CSV backup to a folder you choose, "Back up now", and a restore from file. Android backup now copies the database and sender list, so a reinstall can restore them ([ADR 0005](docs/adr/0005-backups.md)). Adds the `RECEIVE_BOOT_COMPLETED` permission.
 
 ### Changed
+- `HandleIncomingSms` can hand the save to a background job; the SMS receiver keeps the process alive for it with `goAsync`.
 - System Back on Scan Old SMS and Bank senders returns to the list instead of closing the app. Both screens use a standard top app bar that clears the status bar.
 - Transaction rows show the bank and date on one line, mark money received with a plus sign, and drop the letter tile and the DEBIT/CREDIT badge.
 - The empty list says "No transactions in this period", because the list is filtered by the chosen dates.

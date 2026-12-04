@@ -40,7 +40,11 @@ class SmsReceiver : BroadcastReceiver() {
       .groupBy { it.displayOriginatingAddress!! }
       .forEach { (sender, pieces) ->
         val body = pieces.joinToString(separator = "") { it.messageBody.orEmpty() }
-        handle(sender, body, pieces.first().timestampMillis)
+        // A trusted merchant is saved off the main thread; goAsync keeps the process alive for it.
+        handle(sender, body, pieces.first().timestampMillis) { job ->
+          val pending = goAsync()
+          job.invokeOnCompletion { pending?.finish() }
+        }
       }
   }
 }

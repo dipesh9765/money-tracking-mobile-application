@@ -16,9 +16,11 @@ import com.expenseinterceptor.domain.port.RawSms
 import com.expenseinterceptor.domain.sms.SmsParser
 import com.expenseinterceptor.domain.usecase.SaveScannedTransactions
 import com.expenseinterceptor.domain.usecase.ScanSmsInbox
+import com.expenseinterceptor.support.FakeAppSettings
 import com.expenseinterceptor.support.FakeExpenseRepository
 import com.expenseinterceptor.support.FakeExportFileStore
 import com.expenseinterceptor.support.FakeImportSource
+import com.expenseinterceptor.support.FakeLocation
 import com.expenseinterceptor.support.FakePdfWriter
 import com.expenseinterceptor.support.FakeSenderSettings
 import com.expenseinterceptor.support.FakeSmsInbox
@@ -58,7 +60,8 @@ class ViewModelsTest {
 
   // ---- TransactionsViewModel ----------------------------------------------------------------
 
-  private fun transactions(repo: FakeExpenseRepository) = TransactionsViewModel(repo, period)
+  private fun transactions(repo: FakeExpenseRepository) =
+    TransactionsViewModel(repo, period, FakeAppSettings())
 
   @Test
   fun `state lists the selected range and totals spend and income`() =
@@ -109,8 +112,11 @@ class ViewModelsTest {
       val original = repo.all.single()
 
       vm.startEditing(original)
-      assertEquals(ExpenseCategory.OTHER, vm.editState.value?.category) // unknown maps to Other
-      vm.updateEditCategory(ExpenseCategory.HEALTH)
+      assertEquals(
+        ExpenseCategory.OTHER.displayName,
+        vm.editState.value?.category
+      ) // unknown maps to Other
+      vm.updateEditCategory(ExpenseCategory.HEALTH.displayName)
       vm.updateEditBank("  ICICIB ")
       vm.updateEditType(TransactionType.CREDIT)
       vm.events.test {
@@ -385,7 +391,8 @@ class ViewModelsTest {
 
   @Test
   fun `quick add is prefilled from the notification`() {
-    val vm = QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK)
+    val vm =
+      QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK, FakeAppSettings(), FakeLocation())
     vm.initialize(args)
     val s = vm.uiState.value
     assertEquals("1234.50", s.amount)
@@ -398,7 +405,7 @@ class ViewModelsTest {
   fun `quick add saves a split with the users part and refuses a part above the amount`() =
     runTest(main.dispatcher) {
       val repo = FakeExpenseRepository()
-      val vm = QuickAddViewModel(repo, TestTime.CLOCK)
+      val vm = QuickAddViewModel(repo, TestTime.CLOCK, FakeAppSettings(), FakeLocation())
       vm.updateAmount("1000")
       vm.updateMerchant("RENT")
       vm.updateShare(Share.SPLIT)
@@ -416,7 +423,8 @@ class ViewModelsTest {
 
   @Test
   fun `reset clears a previous form so a manual add starts empty`() {
-    val vm = QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK)
+    val vm =
+      QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK, FakeAppSettings(), FakeLocation())
     vm.initialize(args)
     vm.reset()
     assertEquals(QuickAddUiState(), vm.uiState.value)
@@ -424,7 +432,8 @@ class ViewModelsTest {
 
   @Test
   fun `a second notification replaces the first transaction`() {
-    val vm = QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK)
+    val vm =
+      QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK, FakeAppSettings(), FakeLocation())
     vm.initialize(args)
     vm.updateTitle("typed note")
     vm.initialize(args.copy(amountMinor = 5_000, merchant = "UBER"))
@@ -437,9 +446,9 @@ class ViewModelsTest {
   fun `saving stores the categorised expense with the original time and sms key`() =
     runTest(main.dispatcher) {
       val repo = FakeExpenseRepository()
-      val vm = QuickAddViewModel(repo, TestTime.CLOCK)
+      val vm = QuickAddViewModel(repo, TestTime.CLOCK, FakeAppSettings(), FakeLocation())
       vm.initialize(args)
-      vm.updateCategory(ExpenseCategory.SHOPPING)
+      vm.updateCategory(ExpenseCategory.SHOPPING.displayName)
       vm.updateTitle("  groceries ")
       vm.saveExpense()
 
@@ -456,7 +465,7 @@ class ViewModelsTest {
   fun `saving the same message twice is refused`() =
     runTest(main.dispatcher) {
       val repo = FakeExpenseRepository()
-      val vm = QuickAddViewModel(repo, TestTime.CLOCK)
+      val vm = QuickAddViewModel(repo, TestTime.CLOCK, FakeAppSettings(), FakeLocation())
       vm.initialize(args)
       vm.saveExpense()
       vm.initialize(args)
@@ -471,7 +480,7 @@ class ViewModelsTest {
   fun `validation rejects empty, zero and malformed amounts and blank merchants`() =
     runTest(main.dispatcher) {
       val repo = FakeExpenseRepository()
-      val vm = QuickAddViewModel(repo, TestTime.CLOCK)
+      val vm = QuickAddViewModel(repo, TestTime.CLOCK, FakeAppSettings(), FakeLocation())
       vm.updateMerchant("SHOP")
       listOf("", "0", "0.00", ".").forEach {
         vm.updateAmount(it)
@@ -487,7 +496,8 @@ class ViewModelsTest {
 
   @Test
   fun `amount input only accepts digits with at most two decimals`() {
-    val vm = QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK)
+    val vm =
+      QuickAddViewModel(FakeExpenseRepository(), TestTime.CLOCK, FakeAppSettings(), FakeLocation())
     vm.updateAmount("12.5")
     vm.updateAmount("12.567") // rejected, keeps 12.5
     vm.updateAmount("1e5") // rejected
@@ -501,7 +511,7 @@ class ViewModelsTest {
   fun `a manual entry without an sms uses the clock and has no dedupe key`() =
     runTest(main.dispatcher) {
       val repo = FakeExpenseRepository()
-      val vm = QuickAddViewModel(repo, TestTime.CLOCK)
+      val vm = QuickAddViewModel(repo, TestTime.CLOCK, FakeAppSettings(), FakeLocation())
       vm.updateAmount("45")
       vm.updateMerchant("Tea")
       vm.saveExpense()

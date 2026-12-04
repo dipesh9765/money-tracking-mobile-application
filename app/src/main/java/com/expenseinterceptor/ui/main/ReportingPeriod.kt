@@ -33,6 +33,8 @@ class ReportingPeriod @Inject constructor(private val ranges: DateRanges) {
     _range.value = ranges.shiftMonth(_range.value, delta)
   }
 
+  fun previous(range: DateRange): DateRange = ranges.previous(range)
+
   fun label(range: DateRange): String = ranges.label(range)
 
   fun title(range: DateRange): String = ranges.title(range)

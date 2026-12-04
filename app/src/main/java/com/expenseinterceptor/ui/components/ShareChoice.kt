@@ -31,12 +31,14 @@ fun ShareChoice(
   type: TransactionType,
   share: Share,
   myShare: String,
+  person: String,
   amountText: String,
   onShare: (Share) -> Unit,
   onMyShare: (String) -> Unit,
+  onPerson: (String) -> Unit,
 ) {
   val options =
-    if (type == TransactionType.CREDIT) listOf(Share.MINE, Share.REPAYMENT)
+    if (type == TransactionType.CREDIT) listOf(Share.MINE, Share.REPAYMENT, Share.REFUND)
     else listOf(Share.MINE, Share.SPLIT, Share.LENT)
   val amount = Money.parse(amountText)
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,6 +78,21 @@ fun ShareChoice(
         }
       }
     }
+    if (share == Share.SPLIT || share == Share.LENT || share == Share.REPAYMENT) {
+      FilledField(
+        value = person,
+        onValueChange = onPerson,
+        label =
+          if (share == Share.REPAYMENT) "Paid back by (optional)" else "Who owes you (optional)",
+      )
+    }
+    if (share == Share.REFUND) {
+      Text(
+        "Lowers what you spent. It is not counted as money received.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.tertiary,
+      )
+    }
     owedHint(share, amount, myShare)?.let {
       Text(
         it,
@@ -106,4 +123,5 @@ fun Share.label(): String =
     Share.SPLIT -> "Split"
     Share.LENT -> "Lent"
     Share.REPAYMENT -> "Repayment"
+    Share.REFUND -> "Refund"
   }

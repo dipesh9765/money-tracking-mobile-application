@@ -39,6 +39,9 @@ interface ExpenseRepository {
 
   suspend fun deleteAll()
 
+  /** The category most recently saved for [merchant], or null if none has been. */
+  suspend fun lastCategoryFor(merchant: String): String?
+
   /** Which of [keys] are already stored; used to flag duplicates in a scan preview. */
   suspend fun existingDedupeKeys(keys: Collection<String>): Set<String>
 }

@@ -15,8 +15,8 @@ import javax.inject.Inject
  *
  * Writing neutralises spreadsheet formulas (see [SpreadsheetSafety]) and prefixes a UTF-8 byte
  * order mark so Excel shows non-ASCII merchants correctly. Reading handles quoted fields that
- * contain commas, quotes and line breaks, and accepts the current 10-column layout and the older 6-
- * and 8-column files.
+ * contain commas, quotes and line breaks, and accepts the current 15-column layout and the older
+ * 6-, 8- and 10-column files.
  */
 class CsvCodec @Inject constructor(private val zone: ZoneId) {
 
@@ -41,6 +41,11 @@ class CsvCodec @Inject constructor(private val zone: ZoneId) {
           e.type.name,
           e.share.name,
           e.myShare?.toPlainString().orEmpty(),
+          SpreadsheetSafety.neutralize(e.person.orEmpty()),
+          SpreadsheetSafety.neutralize(e.account.orEmpty()),
+          SpreadsheetSafety.neutralize(e.note.orEmpty()),
+          TransferFormat.coordinateText(e.latitude),
+          TransferFormat.coordinateText(e.longitude),
         )
       writer.write(fields.joinToString(",") { quote(it) } + CRLF)
     }
@@ -86,6 +91,11 @@ class CsvCodec @Inject constructor(private val zone: ZoneId) {
       type = fields.getOrElse(Col.TYPE) { "" },
       share = fields.getOrElse(Col.SHARE) { "" },
       myShare = fields.getOrElse(Col.MY_SHARE) { "" },
+      person = fields.getOrElse(Col.PERSON) { "" },
+      account = fields.getOrElse(Col.ACCOUNT) { "" },
+      note = fields.getOrElse(Col.NOTE) { "" },
+      latitude = fields.getOrElse(Col.LATITUDE) { "" },
+      longitude = fields.getOrElse(Col.LONGITUDE) { "" },
     )
 
   private fun hasExpectedHeader(header: List<String>): Boolean {

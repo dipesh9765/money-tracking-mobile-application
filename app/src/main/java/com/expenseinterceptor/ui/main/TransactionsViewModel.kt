@@ -8,9 +8,11 @@ import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
 import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
+import com.expenseinterceptor.domain.port.AppSettings
 import com.expenseinterceptor.domain.repository.ExpenseRepository
 import com.expenseinterceptor.domain.usecase.CategoryShare
 import com.expenseinterceptor.domain.usecase.ExpenseSummary
+import com.expenseinterceptor.domain.usecase.PersonOwed
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -27,6 +29,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** What was spent in the period before the one shown, for the "more than last month" line. */
+data class PreviousPeriod(val title: String, val spent: Money)
+
 /** What the Transactions tab shows for the selected range. */
 data class TransactionsState(
   val range: DateRange,
@@ -42,13 +47,20 @@ data class TransactionsState(
   val owedOnly: Boolean = false,
   /** Where the money went, largest first. */
   val categories: List<CategoryShare> = emptyList(),
+  /** The period before this one, or null when it has no transactions or the owed view is open. */
+  val previous: PreviousPeriod? = null,
+  /** Who owes what, filled while [owedOnly] is true. */
+  val owedByPerson: List<PersonOwed> = emptyList(),
 )
 
 data class EditExpenseState(
   val original: Expense,
   val merchant: String,
   val title: String,
-  val category: ExpenseCategory,
+  val category: String,
+  val note: String,
+  val person: String,
+  val photoPath: String?,
   val bank: String,
   val type: TransactionType,
   val share: Share,
@@ -65,11 +77,19 @@ sealed interface TransactionsEvent {
   data class Deleted(val expense: Expense) : TransactionsEvent
 }
 
+// The edit form's one-line setters are what push the count over the limit.
+@Suppress("TooManyFunctions")
 @HiltViewModel
 class TransactionsViewModel
 @Inject
-constructor(private val repository: ExpenseRepository, private val period: ReportingPeriod) :
-  ViewModel() {
+constructor(
+  private val repository: ExpenseRepository,
+  private val period: ReportingPeriod,
+  private val settings: AppSettings,
+) : ViewModel() {
+
+  /** Category names the user added, shown after the built-in ones. */
+  val customCategories: StateFlow<List<String>> = settings.customCategories
 
   private val query = MutableStateFlow("")
   private val owedOnly = MutableStateFlow(false)
@@ -80,13 +100,19 @@ constructor(private val repository: ExpenseRepository, private val period: Repor
         combine(period.range, owedOnly, ::Pair).flatMapLatest { (range, only) ->
           // The owed view ignores the dates: money lent in February is still owed in March.
           repository.observe(if (only) EVERYTHING else range).map { rows ->
-            Triple(range, only, if (only) rows.filter { it.share != Share.MINE } else rows)
+            Triple(
+              range,
+              only,
+              if (only) rows.filter { it.share != Share.MINE && it.share != Share.REFUND } else rows
+            )
           }
         },
+        period.range.flatMapLatest { repository.observe(period.previous(it)) },
         query,
         repository.observeOwed(),
-      ) { (range, only, all), q, owed ->
+      ) { (range, only, all), previousRows, q, owed ->
         val list = all.filter { it.matches(q) }
+        val before = previousRows.filter { it.matches(q) }
         TransactionsState(
           range = range,
           rangeLabel = period.label(range),
@@ -97,6 +123,11 @@ constructor(private val repository: ExpenseRepository, private val period: Repor
           owed = owed,
           owedOnly = only,
           categories = ExpenseSummary.byCategory(list),
+          previous =
+            if (only || before.isEmpty()) null
+            else
+              PreviousPeriod(period.title(period.previous(range)), ExpenseSummary.of(before).spent),
+          owedByPerson = if (only) ExpenseSummary.owedByPerson(list) else emptyList(),
         )
       }
       .stateIn(
@@ -140,7 +171,16 @@ constructor(private val repository: ExpenseRepository, private val period: Repor
         original = expense,
         merchant = expense.merchant,
         title = expense.title.orEmpty(),
-        category = ExpenseCategory.fromDisplayName(expense.category),
+        // A name that is no longer a category (an old scan row, a removed own category) shows as
+        // Other.
+        category =
+          expense.category.takeIf { name ->
+            ExpenseCategory.entries.any { it.displayName == name } ||
+              name in settings.customCategories.value
+          } ?: ExpenseCategory.OTHER.displayName,
+        note = expense.note.orEmpty(),
+        person = expense.person.orEmpty(),
+        photoPath = expense.photoPath,
         bank = expense.bank,
         type = expense.type,
         share = expense.share,
@@ -157,8 +197,14 @@ constructor(private val repository: ExpenseRepository, private val period: Repor
 
   fun updateEditTitle(title: String) = _editState.update { it?.copy(title = title) }
 
-  fun updateEditCategory(category: ExpenseCategory) =
+  fun updateEditCategory(category: String) =
     _editState.update { it?.copy(category = category, error = null) }
+
+  fun updateEditNote(note: String) = _editState.update { it?.copy(note = note) }
+
+  fun updateEditPerson(person: String) = _editState.update { it?.copy(person = person) }
+
+  fun updateEditPhoto(photoPath: String?) = _editState.update { it?.copy(photoPath = photoPath) }
 
   fun updateEditBank(bank: String) = _editState.update { it?.copy(bank = bank, error = null) }
 
@@ -195,7 +241,10 @@ constructor(private val repository: ExpenseRepository, private val period: Repor
         edit.original.copy(
           merchant = edit.merchant.trim(),
           title = edit.title.trim().ifEmpty { null },
-          category = edit.category.displayName,
+          category = edit.category,
+          note = edit.note.trim().ifEmpty { null },
+          person = edit.person.trim().takeIf { edit.share != Share.MINE && it.isNotEmpty() },
+          photoPath = edit.photoPath,
           bank = edit.bank.trim().ifBlank { Expense.UNKNOWN_BANK },
           type = edit.type,
           share = edit.share,
@@ -231,7 +280,16 @@ constructor(private val repository: ExpenseRepository, private val period: Repor
 
   private fun Expense.matches(q: String): Boolean =
     q.isBlank() ||
-      listOf(merchant, title.orEmpty(), bank, category).any { it.contains(q.trim(), true) }
+      listOf(
+          merchant,
+          title.orEmpty(),
+          bank,
+          category,
+          account.orEmpty(),
+          person.orEmpty(),
+          note.orEmpty()
+        )
+        .any { it.contains(q.trim(), true) }
 
   private companion object {
     val EVERYTHING = DateRange(0, Long.MAX_VALUE)

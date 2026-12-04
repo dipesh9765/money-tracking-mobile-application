@@ -51,9 +51,12 @@ fun FilledField(
   )
 }
 
-/** The categories in one scrolling row, each in its own colour, so the form stays short. */
+/**
+ * The categories in one scrolling row, each in its own colour, so the form stays short. [custom]
+ * are the names the user added; they share the "Other" colours.
+ */
 @Composable
-fun CategoryRow(selected: ExpenseCategory, onSelect: (ExpenseCategory) -> Unit) {
+fun CategoryRow(selected: String, custom: List<String>, onSelect: (String) -> Unit) {
   Row(
     modifier = Modifier.horizontalScroll(rememberScrollState()),
     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -61,8 +64,8 @@ fun CategoryRow(selected: ExpenseCategory, onSelect: (ExpenseCategory) -> Unit) 
     ExpenseCategory.entries.forEach { category ->
       val style = categoryStyle(category)
       FilterChip(
-        selected = selected == category,
-        onClick = { onSelect(category) },
+        selected = selected == category.displayName,
+        onClick = { onSelect(category.displayName) },
         label = { Text(category.displayName) },
         leadingIcon = {
           Icon(category.icon(), contentDescription = null, modifier = Modifier.size(18.dp))
@@ -74,6 +77,29 @@ fun CategoryRow(selected: ExpenseCategory, onSelect: (ExpenseCategory) -> Unit) 
             selectedContainerColor = style.tint,
             selectedLabelColor = style.ink,
             selectedLeadingIconColor = style.ink,
+          ),
+      )
+    }
+    val other = categoryStyle(ExpenseCategory.OTHER)
+    custom.forEach { name ->
+      FilterChip(
+        selected = selected == name,
+        onClick = { onSelect(name) },
+        label = { Text(name) },
+        leadingIcon = {
+          Icon(
+            ExpenseCategory.OTHER.icon(),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+          )
+        },
+        shape = RoundedCornerShape(14.dp),
+        colors =
+          FilterChipDefaults.filterChipColors(
+            iconColor = other.ink,
+            selectedContainerColor = other.tint,
+            selectedLabelColor = other.ink,
+            selectedLeadingIconColor = other.ink,
           ),
       )
     }

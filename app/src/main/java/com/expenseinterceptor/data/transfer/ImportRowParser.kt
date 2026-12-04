@@ -22,6 +22,11 @@ data class RawRow(
   val type: String = "",
   val share: String = "",
   val myShare: String = "",
+  val person: String = "",
+  val account: String = "",
+  val note: String = "",
+  val latitude: String = "",
+  val longitude: String = "",
 )
 
 /**
@@ -79,14 +84,25 @@ class ImportRowParser(private val zone: ZoneId) {
         title = clean(row.title).ifBlank { null },
         share = share,
         myShare = myShare,
+        person = clean(row.person).ifBlank { null },
+        account = clean(row.account).ifBlank { null },
+        note = clean(row.note).ifBlank { null },
+        latitude = coordinate(row.latitude, MAX_LATITUDE),
+        longitude = coordinate(row.longitude, MAX_LONGITUDE),
       )
     )
   }
+
+  /** A coordinate within +-[limit] degrees, or null; a bad value drops only the place. */
+  private fun coordinate(text: String, limit: Double): Double? =
+    text.trim().toDoubleOrNull()?.takeIf { it.isFinite() && kotlin.math.abs(it) <= limit }
 
   private fun clean(text: String): String =
     SpreadsheetSafety.restore(text.trim()).take(TransferFormat.MAX_FIELD_LENGTH)
 
   private companion object {
     const val SHOWN = 20
+    const val MAX_LATITUDE = 90.0
+    const val MAX_LONGITUDE = 180.0
   }
 }

@@ -1,6 +1,8 @@
 package com.expenseinterceptor.ui.main
 
 import android.Manifest
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -26,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,8 +40,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.expenseinterceptor.data.transfer.ExportResult
+import com.expenseinterceptor.domain.port.AppSettings
 import com.expenseinterceptor.ui.theme.ExpenseInterceptorTheme
+import com.expenseinterceptor.widget.ExpenseWidgetProvider
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /** Main activity hosting the expense list screen. */
 @AndroidEntryPoint
@@ -47,6 +53,45 @@ class MainActivity : ComponentActivity() {
   private val transactions: TransactionsViewModel by viewModels()
   private val transfer: TransferViewModel by viewModels()
 
+  @Inject lateinit var settings: AppSettings
+
+  // The lock covers the screen until the phone's own PIN, pattern or fingerprint is entered, and
+  // comes back every time the app has been out of sight.
+  private var unlocked by mutableStateOf(false)
+  private var authenticating = false
+  private val unlock =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      authenticating = false
+      if (result.resultCode == Activity.RESULT_OK) unlocked = true else finish()
+    }
+
+  override fun onStart() {
+    super.onStart()
+    when {
+      !settings.appLock.value -> unlocked = true
+      !unlocked && !authenticating -> authenticate()
+    }
+  }
+
+  override fun onStop() {
+    super.onStop()
+    if (!authenticating) unlocked = false
+    ExpenseWidgetProvider.refresh(this)
+  }
+
+  private fun authenticate() {
+    val intent =
+      getSystemService(KeyguardManager::class.java)
+        ?.createConfirmDeviceCredentialIntent("Expense Interceptor", "Unlock to see your money")
+    if (intent == null) {
+      // The phone has no screen lock any more, so there is nothing to ask for.
+      unlocked = true
+      return
+    }
+    authenticating = true
+    unlock.launch(intent)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
@@ -54,9 +99,12 @@ class MainActivity : ComponentActivity() {
     setContent {
       ExpenseInterceptorTheme {
         var permissionsGranted by remember { mutableStateOf(checkPermissions()) }
+        val lockOn by settings.appLock.collectAsState()
 
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-          if (permissionsGranted) {
+          if (lockOn && !unlocked) {
+            LockedScreen(onUnlock = ::authenticate)
+          } else if (permissionsGranted) {
             MainScreen(
               transactions = transactions,
               transfer = transfer,
@@ -104,6 +152,20 @@ class MainActivity : ComponentActivity() {
       }
 
     return smsPermission && notificationPermission
+  }
+}
+
+/** Shown instead of the app while it is locked. */
+@Composable
+private fun LockedScreen(onUnlock: () -> Unit) {
+  Column(
+    modifier = Modifier.fillMaxSize().padding(32.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center
+  ) {
+    Text("Locked", style = MaterialTheme.typography.headlineMedium)
+    Spacer(modifier = Modifier.height(16.dp))
+    Button(onClick = onUnlock) { Text("Unlock") }
   }
 }
 

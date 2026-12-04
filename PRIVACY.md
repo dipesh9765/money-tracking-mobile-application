@@ -10,7 +10,10 @@ Expense Interceptor does not collect, transmit or share any data. It has no acco
 
 ## What the app stores
 On the device only, in the app's private database:
-amount, merchant, category, optional note, bank, direction, how it counts (yours, split, lent or repayment), timestamp and the text of the bank SMS you saved.
+amount, merchant, category, optional note, bank, account or card digits, direction, how it counts (yours, split, lent, repayment or refund), who owes you, timestamp, the text of the bank SMS you saved and, if you turned it on, the place the payment was made. Receipt photos you take are kept as files in the app's private folder. The list of your own categories, the merchants you chose to save automatically, and the app lock and location switches are kept in the app's private settings.
+
+## Location
+Off until you turn on "Save payment locations" in Settings and allow location access. The app then reads the phone's last known position (it never starts a GPS fix) when a bank SMS arrives or when you add a transaction, and keeps latitude and longitude with that transaction. Nothing is sent anywhere. "View on map" hands the coordinates to the map app on your phone, which is a separate app with its own privacy terms. The place is where the phone was, which may differ from the shop. Turn the setting off to stop saving places; places already saved stay until you delete the transaction. They are part of the database, so Android backup and the CSV and Excel files include them.
 
 ## What leaves the device
 Nothing, unless you choose **Share / Export** or keep Android backup and the daily file backup on (see Backups). Export writes a file to the app cache, hands it to the app you pick in the share sheet, and deletes it after 24 hours. What the receiving app does with it is up to you.
@@ -27,4 +30,4 @@ To restore after a reinstall, Android restores the database by itself when Googl
 "Delete all" in the menu removes every expense. Uninstalling the app removes the database and settings.
 
 ## Permissions
-`RECEIVE_SMS`, `READ_SMS` and `POST_NOTIFICATIONS`. See the [README](README.md#permissions) and [ADR 0004](docs/adr/0004-sms-permissions-and-distribution.md).
+`RECEIVE_SMS`, `READ_SMS` and `POST_NOTIFICATIONS`, plus `RECEIVE_BOOT_COMPLETED` for the backup job. `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` and `ACCESS_BACKGROUND_LOCATION` are used only if you turn on "Save payment locations". See the [README](README.md#permissions) and [ADR 0004](docs/adr/0004-sms-permissions-and-distribution.md).

@@ -31,14 +31,17 @@ enum class Share {
   /** A debit that is a loan; none of it counts and all of it is owed to the user. */
   LENT,
   /** A credit that pays back something owed to the user; it is not income. */
-  REPAYMENT;
+  REPAYMENT,
+  /** A credit that returns money spent earlier; it lowers spending and is not income. */
+  REFUND;
 
   fun allowedFor(type: TransactionType): Boolean =
     when (this) {
       MINE -> true
       SPLIT,
       LENT -> type == TransactionType.DEBIT
-      REPAYMENT -> type == TransactionType.CREDIT
+      REPAYMENT,
+      REFUND -> type == TransactionType.CREDIT
     }
 
   companion object {
@@ -67,7 +70,19 @@ data class Expense(
   val share: Share = Share.MINE,
   /** The user's own part of a [Share.SPLIT]; null for every other kind. */
   val myShare: Money? = null,
+  /** Who owes the user for a [Share.SPLIT], [Share.LENT] or [Share.REPAYMENT]; free text. */
+  val person: String? = null,
+  /** Last digits of the account or card the bank named, for example `1234`. */
+  val account: String? = null,
+  val note: String? = null,
+  /** File name of a receipt photo kept in the app's private storage. */
+  val photoPath: String? = null,
+  val latitude: Double? = null,
+  val longitude: Double? = null,
 ) {
+  val hasLocation: Boolean
+    get() = latitude != null && longitude != null
+
   val isCredit: Boolean
     get() = type == TransactionType.CREDIT
 
@@ -78,14 +93,25 @@ data class Expense(
         Share.MINE -> amount
         Share.SPLIT -> myShare ?: amount
         Share.LENT,
-        Share.REPAYMENT -> Money.ZERO
+        Share.REPAYMENT,
+        Share.REFUND -> Money.ZERO
+      }
+
+  /** What this row does to spending: its counted part, or minus the amount for a refund. */
+  val spendEffect: Money
+    get() =
+      when {
+        share == Share.REFUND -> -amount
+        isCredit -> Money.ZERO
+        else -> counted
       }
 
   /** What this row adds to the money others owe the user; negative for a repayment. */
   val owed: Money
     get() =
       when (share) {
-        Share.MINE -> Money.ZERO
+        Share.MINE,
+        Share.REFUND -> Money.ZERO
         Share.SPLIT -> amount - counted
         Share.LENT -> amount
         Share.REPAYMENT -> -amount
