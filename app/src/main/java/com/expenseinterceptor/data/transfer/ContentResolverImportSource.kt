@@ -39,13 +39,8 @@ constructor(@ApplicationContext private val context: Context) : ImportSource {
       throw IOException("File is larger than ${ImportSource.MAX_BYTES / BYTES_PER_MB} MB")
     }
     val mime = resolver.getType(parsed).orEmpty()
-    val name = displayName(parsed)
-    val excel =
-      mime.contains("spreadsheet") ||
-        mime.contains("excel") ||
-        name.endsWith(".xlsx", ignoreCase = true)
     val stream = resolver.openInputStream(parsed) ?: throw IOException("Could not open file")
-    return ImportFile(stream, if (excel) ImportKind.EXCEL else ImportKind.CSV)
+    return ImportFile(stream, importKindOf(mime, displayName(parsed)))
   }
 
   private fun displayName(uri: Uri): String =
@@ -57,4 +52,17 @@ constructor(@ApplicationContext private val context: Context) : ImportSource {
   private companion object {
     const val BYTES_PER_MB = 1024 * 1024
   }
+}
+
+/**
+ * Picks the reader for a picked file. A `.csv` name wins over the MIME type, because Windows,
+ * OneDrive and many file providers report CSV files as `application/vnd.ms-excel`.
+ */
+internal fun importKindOf(mime: String, name: String): ImportKind {
+  val excel =
+    !name.endsWith(".csv", ignoreCase = true) &&
+      (mime.contains("spreadsheet") ||
+        mime.contains("excel") ||
+        name.endsWith(".xlsx", ignoreCase = true))
+  return if (excel) ImportKind.EXCEL else ImportKind.CSV
 }

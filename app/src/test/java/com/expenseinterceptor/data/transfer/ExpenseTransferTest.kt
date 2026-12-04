@@ -108,6 +108,34 @@ class ExpenseTransferTest {
   }
 
   @Test
+  fun `a csv reported as an excel mime type imports as csv`() = runBlocking {
+    // Same layout as a real exported file: 6 columns, LF, no BOM, one-decimal amounts, blank title.
+    val fixture =
+      "Date,Time,Amount,Category,Merchant,Title\n" +
+        "2026-11-28,20:32:59,60.0,Food,Rs 60.00,cold drink\n" +
+        "2026-11-27,13:03:15,1220.0,Other,ACME INSURANCE paid from your card XX0000,insurance\n" +
+        "2026-01-01,08:00:00,99999.99,Travel,M0CKID,\n"
+    val kind = importKindOf("application/vnd.ms-excel", "expenses_01_jan_2025_-_30_nov_2026.csv")
+    assertEquals(ImportKind.CSV, kind)
+
+    val summary =
+      ExpenseImporter(csv, excel, FakeExpenseRepository())
+        .import(ByteArrayInputStream(fixture.toByteArray()), kind)
+    assertEquals(emptyList<String>(), summary.errors)
+    assertEquals(3, summary.imported)
+  }
+
+  @Test
+  fun `xlsx files are still read as workbooks`() {
+    val xlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    assertEquals(ImportKind.EXCEL, importKindOf(xlsxMime, "export.xlsx"))
+    assertEquals(ImportKind.EXCEL, importKindOf(xlsxMime, ""))
+    assertEquals(ImportKind.EXCEL, importKindOf("application/octet-stream", "export.XLSX"))
+    assertEquals(ImportKind.CSV, importKindOf("text/csv", "export.csv"))
+    assertEquals(ImportKind.CSV, importKindOf("application/vnd.ms-excel", "EXPORT.CSV"))
+  }
+
+  @Test
   fun `importing rows already stored from sms is not duplicated`() = runBlocking {
     // the stored row has millisecond precision, the csv only seconds
     val stored = expense("500.00", "SWIGGY", "Food", TestTime.millis(2026, 3, 10) + 321)
