@@ -45,7 +45,7 @@ SMS formats differ between banks. The app is built for Indian bank messages.
 
 **Category:** Finance. **Privacy policy:** https://github.com/dipesh9765/money-tracking-mobile-application/blob/main/PRIVACY.md
 
-**Graphics:** upload [icon-512.png](icon-512.png) and [feature-graphic.png](feature-graphic.png). Both are drawn from the launcher icon. You still need at least two phone screenshots, taken on a phone that holds only made-up transactions.
+**Graphics:** upload [icon-512.png](icon-512.png) and [feature-graphic.png](feature-graphic.png). Both are drawn from the launcher icon. Phone screenshots, taken with made-up transactions: [list](screenshot-1-home.png), [add](screenshot-2-add.png), [share](screenshot-3-share.png), [settings](screenshot-4-settings.png). Retake them when those screens change.
 
 ## SMS permissions declaration
 See the [policy](https://support.google.com/googleplay/android-developer/answer/10208820).
