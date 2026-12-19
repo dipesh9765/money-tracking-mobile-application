@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### Add, edit and months
+- The add and edit pop-ups use the same grouped cards and coloured amount card as the rest of the app, with Cancel at the top and the app blurred behind them (Android 12 and later).
+- Swiping the month card left or right changes the month, like the arrows.
+
+### Tabs
+- The bottom bar is a floating frosted-glass capsule and the top bars are glass, with content scrolling behind them (blurred on Android 12 and later). Cards have a soft shine. Day names now scroll with their rows.
+- Tapping a tab slides the highlight along the bar and slides the screens past, through every tab in between.
+
+### Splits
+- A split can list each person with their own share. "Split equally" divides the bill, "Paid me" takes a share off what is owed, and the Owed tab lists each person apart. They are stored as text such as `Sam: 120; Ganesh: 60 paid`, so CSV, Excel and backups carry them.
+
+### Repeat payments
+- Rows where an older import stored the amount ("Rs 55.00") as the merchant are named by their title, and left out when they have none.
+- A due date that has passed reads "was due around ..., not recorded yet" instead of "next due".
+
+### Photos
+- A photo can be added while adding a transaction, not only when editing, and can be picked from the gallery as well as taken with the camera.
+- The daily backup copies receipt photos beside the CSV file, and restoring copies them back. CSV and Excel files gain a `Photo` column with the file name.
+- The Backup screen shows the folder's name, and no longer says Google Drive folders cannot be used.
+
+### Navigation, deleting and look
+- Bottom tabs for Transactions, Owed, Repeats and Settings replace the top bar menu. Scan Old SMS, Bank senders, Backup, Import, Export and Delete all are rows in Settings.
+- Select several transactions by pressing and holding a row or tapping "Select", with "Select all" and one Delete button. Rows hidden by a search are not deleted.
+- Swiping a row left now uncovers a Delete button instead of deleting at once. The edit sheet has "Delete transaction".
+- A second delete replaces the earlier Undo bar instead of waiting behind it, Undo puts back every deleted row with its original id, and a row edited before a swipe is no longer restored with its old values.
+- Vibration on press and hold, selecting, deleting, saving, switches, tabs and month arrows.
+- Grouped cards, large titles, a filled card for the month's spending, solid category colours and new light and dark palettes. Adding by hand opens the keypad on the amount.
+
 ### Google Play
 - The application ID is now `io.github.dipesh9765.expensetracker` and the app is called Expense Tracker (version 2.0.0). It installs beside an older copy; move data with "Back up now" and "Restore from file".
 - First run explains SMS access and links the privacy policy before asking. The app can be used without it, and Settings can turn it on later.

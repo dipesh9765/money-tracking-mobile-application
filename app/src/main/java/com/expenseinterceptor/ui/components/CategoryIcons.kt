@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,19 +34,21 @@ fun ExpenseCategory.icon(): ImageVector =
     ExpenseCategory.OTHER -> Icons.Default.Category
   }
 
-/** The category's icon on its tint, used at the start of a row. The name sits next to it. */
+/**
+ * The category's white icon on its colour, used at the start of a row. The name sits next to it.
+ */
 @Composable
 fun CategoryIconTile(category: ExpenseCategory, size: Dp = 40.dp) {
   val style = categoryStyle(category)
   Box(
-    modifier = Modifier.size(size).background(style.tint, RoundedCornerShape(12.dp)),
+    modifier = Modifier.size(size).background(style.solid, RoundedCornerShape(size / 4)),
     contentAlignment = Alignment.Center
   ) {
     Icon(
       imageVector = category.icon(),
       contentDescription = null,
-      tint = style.ink,
-      modifier = Modifier.size(size / 2)
+      tint = Color.White,
+      modifier = Modifier.size(size * 0.55f)
     )
   }
 }

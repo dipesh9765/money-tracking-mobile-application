@@ -6,6 +6,7 @@ import com.expenseinterceptor.support.FakeBackupScheduler
 import com.expenseinterceptor.support.FakeBackupSettings
 import com.expenseinterceptor.support.FakeBackupSink
 import com.expenseinterceptor.support.FakeExpenseRepository
+import com.expenseinterceptor.support.FakeReceiptFiles
 import com.expenseinterceptor.support.MainDispatcherRule
 import com.expenseinterceptor.support.TestTime
 import com.expenseinterceptor.support.expense
@@ -35,6 +36,7 @@ class BackupViewModelTest {
           CsvCodec(TestTime.ZONE),
           sink,
           settings,
+          FakeReceiptFiles(),
           TestTime.CLOCK
         )
       val vm = BackupViewModel(settings, job, scheduler)

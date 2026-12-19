@@ -4,6 +4,7 @@ import com.expenseinterceptor.data.backup.AndroidBackupScheduler
 import com.expenseinterceptor.data.backup.ContentResolverBackupSink
 import com.expenseinterceptor.data.backup.SharedPrefsBackupSettings
 import com.expenseinterceptor.data.location.AndroidLocationProvider
+import com.expenseinterceptor.data.receipts.AndroidReceiptFiles
 import com.expenseinterceptor.data.repository.RoomExpenseRepository
 import com.expenseinterceptor.data.settings.SharedPrefsAppSettings
 import com.expenseinterceptor.data.settings.SharedPrefsSenderSettings
@@ -21,6 +22,7 @@ import com.expenseinterceptor.domain.port.ExpenseNotifier
 import com.expenseinterceptor.domain.port.ExportFileStore
 import com.expenseinterceptor.domain.port.LocationProvider
 import com.expenseinterceptor.domain.port.PdfReportWriter
+import com.expenseinterceptor.domain.port.ReceiptFiles
 import com.expenseinterceptor.domain.port.SenderSettings
 import com.expenseinterceptor.domain.port.SmsInbox
 import com.expenseinterceptor.domain.repository.ExpenseRepository
@@ -59,6 +61,8 @@ abstract class BindingsModule {
   @Binds @Singleton abstract fun backupSettings(impl: SharedPrefsBackupSettings): BackupSettings
 
   @Binds abstract fun backupSink(impl: ContentResolverBackupSink): BackupSink
+
+  @Binds abstract fun receiptFiles(impl: AndroidReceiptFiles): ReceiptFiles
 
   @Binds abstract fun backupScheduler(impl: AndroidBackupScheduler): BackupScheduler
 }

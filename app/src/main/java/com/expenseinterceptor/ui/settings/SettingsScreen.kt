@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package com.expenseinterceptor.ui.settings
 
 import android.Manifest
@@ -10,29 +12,34 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ManageSearch
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.RemoveCircle
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,24 +49,49 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.expenseinterceptor.domain.usecase.RecurringPayment
+import com.expenseinterceptor.ui.components.FilledField
+import com.expenseinterceptor.ui.components.GlassScaffold
+import com.expenseinterceptor.ui.components.GroupCard
 import com.expenseinterceptor.ui.components.LOCATION_DISCLOSURE
+import com.expenseinterceptor.ui.components.LocalBarInset
+import com.expenseinterceptor.ui.components.NavRow
+import com.expenseinterceptor.ui.components.RowDivider
 import com.expenseinterceptor.ui.components.SMS_DISCLOSURE
+import com.expenseinterceptor.ui.components.SectionFooter
+import com.expenseinterceptor.ui.components.SectionHeader
+import com.expenseinterceptor.ui.components.SwitchRow
 import com.expenseinterceptor.ui.components.openPrivacyPolicy
 import com.expenseinterceptor.ui.main.smsPermissions
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-/** Own categories, merchants saved without asking, app lock and payment locations. */
+/** Where the Settings tab's rows lead. */
+class SettingsActions(
+  val onScan: () -> Unit,
+  val onSenders: () -> Unit,
+  val onBackup: () -> Unit,
+  val onImport: () -> Unit,
+  val onExport: () -> Unit,
+  val onDeleteAll: () -> Unit,
+)
+
+private val Green = Color(0xFF1FA84F)
+private val Blue = Color(0xFF0A7AFF)
+private val Orange = Color(0xFFFF7A00)
+private val Purple = Color(0xFF8E52FF)
+private val Gray = Color(0xFF77778A)
+private val Red = Color(0xFFD70015)
+
+/** Everything that is not a transaction: detection, data, privacy, categories and trust. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onClose: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(actions: SettingsActions, viewModel: SettingsViewModel = hiltViewModel()) {
   val context = LocalContext.current
   val categories by viewModel.categories.collectAsState()
   val trusted by viewModel.trusted.collectAsState()
@@ -67,6 +99,7 @@ fun SettingsScreen(onClose: () -> Unit, viewModel: SettingsViewModel = hiltViewM
   val saveLocation by viewModel.saveLocation.collectAsState()
   val input by viewModel.categoryInput.collectAsState()
   val error by viewModel.categoryError.collectAsState()
+  val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
   val locationPermission =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
@@ -108,220 +141,208 @@ fun SettingsScreen(onClose: () -> Unit, viewModel: SettingsViewModel = hiltViewM
     )
   }
 
-  Scaffold(
+  GlassScaffold(
+    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
     topBar = {
-      TopAppBar(
-        title = { Text("Settings") },
-        navigationIcon = {
-          IconButton(onClick = onClose) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-          }
-        },
+      MediumTopAppBar(
+        title = { Text("Settings", fontWeight = FontWeight.Bold) },
+        colors =
+          TopAppBarDefaults.topAppBarColors(
+            containerColor = Color.Transparent,
+            scrolledContainerColor = Color.Transparent,
+          ),
+        scrollBehavior = scrollBehavior,
       )
-    }
+    },
   ) { padding ->
     LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.fillMaxSize(),
+      contentPadding =
+        PaddingValues(
+          top = padding.calculateTopPadding(),
+          bottom = 24.dp + LocalBarInset.current,
+        ),
     ) {
-      item { SectionTitle("Payment detection") }
+      item { SectionHeader("Payment detection") }
       item {
-        if (smsOn) {
-          Hint("On. New bank SMS from your senders are detected.")
-        } else {
-          Column {
-            Hint(SMS_DISCLOSURE)
-            TextButton(onClick = { smsPermission.launch(smsPermissions()) }) {
-              Text("Agree and turn on")
-            }
-            TextButton(onClick = { openAppSettings(context) }) {
-              Text("Android blocked the request? Open app settings")
+        GroupCard {
+          if (smsOn) {
+            NavRow(
+              "Bank SMS detection is on",
+              onClick = { openAppSettings(context) },
+              icon = Icons.Default.Sms,
+              iconColor = Green,
+              detail = "New SMS from your senders are detected.",
+            )
+          } else {
+            Column(modifier = Modifier.padding(16.dp)) {
+              Text(SMS_DISCLOSURE, style = MaterialTheme.typography.bodyMedium)
+              Button(
+                onClick = { smsPermission.launch(smsPermissions()) },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+              ) {
+                Text("Agree and turn on")
+              }
+              TextButton(onClick = { openAppSettings(context) }) {
+                Text("Android blocked the request? Open app settings")
+              }
             }
           }
+          RowDivider(62)
+          NavRow("Bank senders", actions.onSenders, Icons.Default.Sms, Blue)
+          RowDivider(62)
+          NavRow("Scan Old SMS", actions.onScan, Icons.Default.ManageSearch, Orange)
         }
       }
 
-      item { SectionTitle("Privacy") }
-      item { TextButton(onClick = { openPrivacyPolicy(context) }) { Text("Privacy policy") } }
+      item { SectionHeader("Your data") }
       item {
-        SwitchRow(
-          title = "App lock",
-          detail = "Ask for your phone's PIN, pattern or fingerprint when the app opens.",
-          checked = appLock,
-          onChange = { on ->
-            if (!on || isDeviceSecure(context)) {
-              viewModel.setAppLock(on)
-            } else {
-              Toast.makeText(context, "Set a screen lock on your phone first", Toast.LENGTH_LONG)
-                .show()
-            }
-          },
-        )
-      }
-      item {
-        SwitchRow(
-          title = "Save payment locations",
-          detail =
-            "Keeps where you were when you add a payment, or open one within 10 minutes of its " +
-              "SMS, so you can open it in Google Maps.",
-          checked = saveLocation,
-          onChange = { on ->
-            if (!on) {
-              viewModel.setSaveLocation(false)
-            } else if (hasLocationPermission(context)) {
-              viewModel.setSaveLocation(true)
-            } else {
-              explainLocation = true
-            }
-          },
-        )
+        GroupCard {
+          NavRow("Backup & restore", actions.onBackup, Icons.Default.Backup, Blue)
+          RowDivider(62)
+          NavRow("Import a file", actions.onImport, Icons.Default.FileUpload, Green)
+          RowDivider(62)
+          NavRow("Share or export", actions.onExport, Icons.Default.IosShare, Purple)
+        }
       }
 
-      item { SectionTitle("Your categories") }
+      item { SectionHeader("Privacy") }
       item {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-          OutlinedTextField(
-            value = input,
-            onValueChange = viewModel::updateCategoryInput,
-            label = { Text("New category") },
-            singleLine = true,
-            isError = error != null,
-            supportingText = error?.let { message -> { Text(message) } },
-            modifier = Modifier.weight(1f),
+        GroupCard {
+          SwitchRow(
+            title = "App lock",
+            detail = "Ask for your phone's PIN, pattern or fingerprint when the app opens.",
+            icon = Icons.Default.Lock,
+            iconColor = Gray,
+            checked = appLock,
+            onChange = { on ->
+              if (!on || isDeviceSecure(context)) {
+                viewModel.setAppLock(on)
+              } else {
+                Toast.makeText(context, "Set a screen lock on your phone first", Toast.LENGTH_LONG)
+                  .show()
+              }
+            },
           )
-          Button(onClick = viewModel::addCategory, modifier = Modifier.padding(top = 8.dp)) {
-            Text("Add")
+          RowDivider(62)
+          SwitchRow(
+            title = "Save payment locations",
+            detail =
+              "Keeps where you were when you add a payment, or open one within 10 minutes of its " +
+                "SMS, so you can open it in Google Maps.",
+            icon = Icons.Default.Place,
+            iconColor = Red,
+            checked = saveLocation,
+            onChange = { on ->
+              if (!on) {
+                viewModel.setSaveLocation(false)
+              } else if (hasLocationPermission(context)) {
+                viewModel.setSaveLocation(true)
+              } else {
+                explainLocation = true
+              }
+            },
+          )
+          RowDivider(62)
+          NavRow(
+            "Privacy policy",
+            { openPrivacyPolicy(context) },
+            Icons.Default.PrivacyTip,
+            Blue,
+          )
+        }
+      }
+
+      item { SectionHeader("Your categories") }
+      item {
+        GroupCard {
+          Row(
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            FilledField(
+              value = input,
+              onValueChange = viewModel::updateCategoryInput,
+              label = "New category",
+              modifier = Modifier.weight(1f),
+            )
+            Button(onClick = viewModel::addCategory, modifier = Modifier.padding(start = 8.dp)) {
+              Text("Add")
+            }
+          }
+          error?.let {
+            Text(
+              it,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.error,
+              modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+          }
+          categories.forEach { name ->
+            RowDivider()
+            NameRow(name, "Remove $name") { viewModel.removeCategory(name) }
           }
         }
       }
-      items(categories, key = { "category-$it" }) { name ->
-        NameRow(name, "Remove $name") { viewModel.removeCategory(name) }
-      }
-      if (categories.isEmpty()) {
-        item { Hint("The built-in categories are always available.") }
-      } else {
-        item { Hint("Removing a category keeps it on transactions that already use it.") }
+      item {
+        SectionFooter(
+          if (categories.isEmpty()) "The built-in categories are always available."
+          else "Removing a category keeps it on transactions that already use it."
+        )
       }
 
-      item { SectionTitle("Saved without asking") }
+      item { SectionHeader("Saved without asking") }
       if (trusted.isEmpty()) {
         item {
-          Hint(
+          SectionFooter(
             "Tick \"Save later payments to this merchant without asking\" when you add a " +
               "transaction, and it appears here."
           )
         }
+      } else {
+        item {
+          GroupCard {
+            trusted.entries.forEachIndexed { index, entry ->
+              if (index > 0) RowDivider()
+              NameRow("${entry.key}  (${entry.value})", "Stop saving ${entry.key} automatically") {
+                viewModel.untrust(entry.key)
+              }
+            }
+          }
+        }
       }
-      items(trusted.entries.toList(), key = { "trusted-${it.key}" }) { entry ->
-        NameRow("${entry.key}  (${entry.value})", "Stop saving ${entry.key} automatically") {
-          viewModel.untrust(entry.key)
+
+      item { SectionHeader("Danger zone") }
+      item {
+        GroupCard {
+          NavRow(
+            "Delete all transactions",
+            actions.onDeleteAll,
+            Icons.Default.DeleteForever,
+            Red,
+            titleColor = MaterialTheme.colorScheme.error,
+            chevron = false,
+          )
         }
       }
     }
-  }
-}
-
-/** Monthly payments found in the saved transactions, with when the next one is due. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun RecurringScreen(onClose: () -> Unit, viewModel: RecurringViewModel = hiltViewModel()) {
-  val payments by viewModel.payments.collectAsState()
-  val day = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
-
-  Scaffold(
-    topBar = {
-      TopAppBar(
-        title = { Text("Repeat payments") },
-        navigationIcon = {
-          IconButton(onClick = onClose) {
-            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-          }
-        },
-      )
-    }
-  ) { padding ->
-    LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      item {
-        Hint(
-          "Payments to the same merchant, about the same amount, roughly every month, seen at " +
-            "least three times."
-        )
-      }
-      val list = payments.orEmpty()
-      if (payments != null && list.isEmpty()) {
-        item { Hint("No repeat payments found yet.") }
-      }
-      items(list, key = { it.merchant.lowercase() }) { payment -> RecurringRow(payment, day) }
-    }
-  }
-}
-
-@Composable
-private fun RecurringRow(payment: RecurringPayment, day: SimpleDateFormat) {
-  Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-    Text(payment.merchant, style = MaterialTheme.typography.titleMedium)
-    Text(
-      "${payment.amount.format()} a month, paid ${payment.count} times",
-      style = MaterialTheme.typography.bodyMedium,
-    )
-    Text(
-      "Next due around ${day.format(Date(payment.nextExpected))}",
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-  }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-  Text(
-    text,
-    style = MaterialTheme.typography.titleMedium,
-    modifier = Modifier.padding(top = 12.dp),
-  )
-}
-
-@Composable
-private fun Hint(text: String) {
-  Text(
-    text,
-    style = MaterialTheme.typography.bodySmall,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-  )
-}
-
-@Composable
-private fun SwitchRow(
-  title: String,
-  detail: String,
-  checked: Boolean,
-  onChange: (Boolean) -> Unit
-) {
-  Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-    Column(modifier = Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge)
-      Hint(detail)
-    }
-    Switch(
-      checked = checked,
-      onCheckedChange = onChange,
-      modifier = Modifier.padding(start = 12.dp)
-    )
   }
 }
 
 @Composable
 private fun NameRow(text: String, removeLabel: String, onRemove: () -> Unit) {
   Row(
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-    IconButton(onClick = onRemove) { Icon(Icons.Default.Delete, contentDescription = removeLabel) }
+    IconButton(onClick = onRemove) {
+      Icon(
+        Icons.Default.RemoveCircle,
+        contentDescription = removeLabel,
+        tint = MaterialTheme.colorScheme.error,
+      )
+    }
   }
 }
 

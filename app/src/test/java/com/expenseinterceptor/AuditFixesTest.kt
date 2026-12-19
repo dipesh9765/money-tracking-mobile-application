@@ -13,6 +13,7 @@ import android.net.Uri
 import android.provider.Telephony
 import androidx.test.core.app.ApplicationProvider
 import com.expenseinterceptor.data.location.AndroidLocationProvider
+import com.expenseinterceptor.data.receipts.Receipts
 import com.expenseinterceptor.data.sms.ContentResolverSmsInbox
 import com.expenseinterceptor.data.transfer.CsvCodec
 import com.expenseinterceptor.data.transfer.ExcelCodec
@@ -36,7 +37,6 @@ import com.expenseinterceptor.support.FakeNotifier
 import com.expenseinterceptor.support.FakePdfWriter
 import com.expenseinterceptor.support.TestTime
 import com.expenseinterceptor.support.expense
-import com.expenseinterceptor.ui.components.Receipts
 import com.expenseinterceptor.ui.components.categoryChoices
 import com.expenseinterceptor.ui.main.LockViewModel
 import com.expenseinterceptor.ui.main.ReportingPeriod

@@ -1,24 +1,17 @@
 package com.expenseinterceptor.ui.main
 
-import android.content.ActivityNotFoundException
-import android.graphics.Bitmap
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material3.AlertDialog
@@ -37,33 +30,27 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.expenseinterceptor.data.transfer.ExportFormat
 import com.expenseinterceptor.domain.model.Share
 import com.expenseinterceptor.domain.model.TransactionType
+import com.expenseinterceptor.ui.components.AmountCard
 import com.expenseinterceptor.ui.components.CategoryRow
 import com.expenseinterceptor.ui.components.DateButton
-import com.expenseinterceptor.ui.components.FilledField
-import com.expenseinterceptor.ui.components.Receipts
+import com.expenseinterceptor.ui.components.FormSheet
+import com.expenseinterceptor.ui.components.GroupCard
+import com.expenseinterceptor.ui.components.GroupField
+import com.expenseinterceptor.ui.components.ReceiptPhoto
+import com.expenseinterceptor.ui.components.RowDivider
 import com.expenseinterceptor.ui.components.ShareChoice
 import com.expenseinterceptor.ui.components.categoryChoices
+import com.expenseinterceptor.ui.components.gloss
 import com.expenseinterceptor.ui.components.openInMaps
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 // The sheets and dialogs opened from the home screen.
 
@@ -102,6 +89,7 @@ internal fun ExpenseEditSheet(
   state: EditExpenseState,
   customCategories: List<String>,
   onDismiss: () -> Unit,
+  onDelete: () -> Unit,
   onCategoryChange: (String) -> Unit,
   onBankChange: (String) -> Unit,
   onTypeChange: (TransactionType) -> Unit,
@@ -114,135 +102,88 @@ internal fun ExpenseEditSheet(
   onNoteChange: (String) -> Unit,
   onPhotoChange: (String?) -> Unit,
 ) {
-  ModalBottomSheet(
-    onDismissRequest = onDismiss,
-    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-  ) {
-    Column(
-      modifier =
-        Modifier.fillMaxWidth()
-          .imePadding()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 24.dp)
-          .padding(bottom = 24.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-      Text("Edit expense", style = MaterialTheme.typography.titleLarge)
-      Text(formatCurrency(state.original.amount), style = MaterialTheme.typography.displaySmall)
-
-      FilledField(
-        value = state.merchant,
-        onValueChange = onMerchantChange,
-        label = "Merchant / Description"
-      )
-      FilledField(value = state.title, onValueChange = onTitleChange, label = "Title (optional)")
-
-      CategoryRow(
-        selected = state.category,
-        custom = categoryChoices(customCategories, state.original.category),
-        onSelect = onCategoryChange
-      )
-
-      FilledField(value = state.bank, onValueChange = onBankChange, label = "Bank")
-
-      TypeRow(type = state.type, onType = onTypeChange)
-
-      ShareChoice(
-        type = state.type,
-        share = state.share,
-        myShare = state.myShare,
-        person = state.person,
-        amountText = state.original.amount.toPlainString(),
-        onShare = onShareChange,
-        onMyShare = onMyShareChange,
-        onPerson = onPersonChange,
-      )
-
-      FilledField(value = state.note, onValueChange = onNoteChange, label = "Note (optional)")
-
-      ReceiptPhoto(photoPath = state.photoPath, onChange = onPhotoChange)
-
-      PlaceButton(state.original)
-
+  FormSheet(
+    title = "Edit expense",
+    onDismiss = onDismiss,
+    footer = {
       if (state.error != null) {
         Text(
           state.error,
           color = MaterialTheme.colorScheme.error,
-          style = MaterialTheme.typography.bodyMedium
+          style = MaterialTheme.typography.bodyMedium,
         )
       }
-
       Button(
         onClick = onSave,
         enabled = !state.isSaving,
         shape = RoundedCornerShape(28.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).gloss(RoundedCornerShape(28.dp)),
       ) {
         if (state.isSaving) {
           CircularProgressIndicator(
             color = MaterialTheme.colorScheme.onPrimary,
             strokeWidth = 2.dp,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(8.dp))
         }
         Text(if (state.isSaving) "Saving..." else "Save changes")
       }
-    }
-  }
-}
-
-/** Takes, shows and removes the receipt photo; the camera app does the shooting. */
-@Composable
-private fun ReceiptPhoto(photoPath: String?, onChange: (String?) -> Unit) {
-  val context = LocalContext.current
-  var pending by rememberSaveable { mutableStateOf<String?>(null) }
-  val camera =
-    rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-      val name = pending
-      if (taken && name != null) onChange(name)
-      pending = null
-    }
-  val picture by
-    produceState<Bitmap?>(null, photoPath) {
-      value = photoPath?.let { withContext(Dispatchers.IO) { Receipts.thumbnail(context, it) } }
+      TextButton(
+        onClick = onDelete,
+        enabled = !state.isSaving,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text("Delete transaction")
+      }
+    },
+  ) {
+    AmountCard {
+      Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("Amount", style = MaterialTheme.typography.labelLarge)
+        Text(formatCurrency(state.original.amount), style = MaterialTheme.typography.displaySmall)
+      }
     }
 
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    val shown = picture
-    if (shown != null && photoPath != null) {
-      Image(
-        bitmap = shown.asImageBitmap(),
-        contentDescription = "Receipt photo, tap to open",
-        contentScale = ContentScale.Crop,
-        modifier =
-          Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(16.dp)).clickable {
-            Receipts.view(context, photoPath)
-          }
+    GroupCard {
+      GroupField(state.merchant, onMerchantChange, "Merchant / Description")
+      RowDivider()
+      GroupField(state.title, onTitleChange, "Title (optional)")
+      RowDivider()
+      GroupField(state.note, onNoteChange, "Note (optional)")
+      RowDivider()
+      GroupField(state.bank, onBankChange, "Bank")
+    }
+
+    Box(Modifier.padding(horizontal = 16.dp)) {
+      CategoryRow(
+        selected = state.category,
+        custom = categoryChoices(customCategories, state.original.category),
+        onSelect = onCategoryChange,
       )
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      OutlinedButton(
-        onClick = {
-          val name = Receipts.newName()
-          pending = name
-          try {
-            camera.launch(Receipts.uri(context, name))
-          } catch (_: ActivityNotFoundException) {
-            pending = null
-            android.widget.Toast.makeText(
-                context,
-                "No camera app found",
-                android.widget.Toast.LENGTH_SHORT
-              )
-              .show()
-          }
-        }
-      ) {
-        Text(if (photoPath == null) "Add receipt photo" else "Retake photo")
+
+    GroupCard {
+      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TypeRow(type = state.type, onType = onTypeChange)
+        ShareChoice(
+          type = state.type,
+          share = state.share,
+          myShare = state.myShare,
+          person = state.person,
+          amountText = state.original.amount.toPlainString(),
+          onShare = onShareChange,
+          onMyShare = onMyShareChange,
+          onPerson = onPersonChange,
+        )
       }
-      if (photoPath != null) {
-        TextButton(onClick = { onChange(null) }) { Text("Remove photo") }
+    }
+
+    GroupCard {
+      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ReceiptPhoto(photoPath = state.photoPath, onChange = onPhotoChange)
+        PlaceButton(state.original)
       }
     }
   }
@@ -319,6 +260,25 @@ internal fun ShareOption(title: String, detail: String, onClick: () -> Unit) {
     supportingContent = { Text(detail) },
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     modifier = Modifier.clickable(onClick = onClick)
+  )
+}
+
+@Composable
+internal fun ConfirmDeleteSelectedDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+  val noun = if (count == 1) "transaction" else "transactions"
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Delete $count $noun?") },
+    text = { Text("You can undo this right after.") },
+    confirmButton = {
+      TextButton(
+        onClick = onConfirm,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+      ) {
+        Text("Delete $count")
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
   )
 }
 

@@ -46,6 +46,7 @@ class CsvCodec @Inject constructor(private val zone: ZoneId) {
           SpreadsheetSafety.neutralize(e.note.orEmpty()),
           TransferFormat.coordinateText(e.latitude),
           TransferFormat.coordinateText(e.longitude),
+          e.photoPath.orEmpty(),
         )
       writer.write(fields.joinToString(",") { quote(it) } + CRLF)
     }
@@ -96,6 +97,7 @@ class CsvCodec @Inject constructor(private val zone: ZoneId) {
       note = fields.getOrElse(Col.NOTE) { "" },
       latitude = fields.getOrElse(Col.LATITUDE) { "" },
       longitude = fields.getOrElse(Col.LONGITUDE) { "" },
+      photo = fields.getOrElse(Col.PHOTO) { "" },
     )
 
   private fun hasExpectedHeader(header: List<String>): Boolean {

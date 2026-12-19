@@ -66,6 +66,7 @@ class ExcelCodec @Inject constructor(private val zone: ZoneId) {
         row.createCell(Col.NOTE).setCellValue(e.note.orEmpty())
         row.createCell(Col.LATITUDE).setCellValue(TransferFormat.coordinateText(e.latitude))
         row.createCell(Col.LONGITUDE).setCellValue(TransferFormat.coordinateText(e.longitude))
+        row.createCell(Col.PHOTO).setCellValue(e.photoPath.orEmpty())
       }
       TransferFormat.HEADERS.indices.forEach { sheet.setColumnWidth(it, COLUMN_WIDTH) }
       workbook.write(output)
@@ -109,6 +110,7 @@ class ExcelCodec @Inject constructor(private val zone: ZoneId) {
             note = text(row.getCell(Col.NOTE)),
             latitude = text(row.getCell(Col.LATITUDE)),
             longitude = text(row.getCell(Col.LONGITUDE)),
+            photo = text(row.getCell(Col.PHOTO)),
           )
         if (raw == EMPTY_ROW) continue
         when (val result = parser.parse(index + 1, raw)) {

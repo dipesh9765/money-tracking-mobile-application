@@ -6,6 +6,7 @@ import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
 import com.expenseinterceptor.domain.model.Share
+import com.expenseinterceptor.domain.model.SplitShares
 import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.domain.port.AppSettings
 import com.expenseinterceptor.domain.port.LocationProvider
@@ -32,6 +33,7 @@ data class QuickAddUiState(
   val categoryChosen: Boolean = false,
   val title: String = "",
   val note: String = "",
+  val photoPath: String? = null,
   val person: String = "",
   val account: String? = null,
   val latitude: Double? = null,
@@ -115,6 +117,8 @@ constructor(
 
   fun updateNote(note: String) = _uiState.update { it.copy(note = note) }
 
+  fun updatePhoto(photoPath: String?) = _uiState.update { it.copy(photoPath = photoPath) }
+
   fun updatePerson(person: String) = _uiState.update { it.copy(person = person) }
 
   fun updateTrust(trust: Boolean) = _uiState.update { it.copy(trustMerchant = trust) }
@@ -130,9 +134,10 @@ constructor(
     if (amount == null) return fail("Please enter a valid amount")
     if (state.merchant.isBlank()) return fail("Please enter a merchant/description")
     val share = state.share.takeIf { it.allowedFor(state.type) } ?: Share.MINE
-    val myShare = if (share == Share.SPLIT) Share.parseOwnPart(state.myShare, amount) else null
+    val myShare =
+      if (share == Share.SPLIT) SplitShares.ownPart(state.myShare, state.person, amount) else null
     if (share == Share.SPLIT && myShare == null) {
-      return fail("Your share must be from 0 up to the full amount")
+      return fail(SplitShares.error(state.person))
     }
     _uiState.update { it.copy(isSaving = true, errorMessage = null) }
 
@@ -158,6 +163,7 @@ constructor(
           person = state.person.trim().takeIf { share != Share.MINE && it.isNotEmpty() },
           account = state.account,
           note = state.note.trim().ifEmpty { null },
+          photoPath = state.photoPath,
           latitude = state.latitude ?: here?.latitude,
           longitude = state.longitude ?: here?.longitude,
         )

@@ -7,6 +7,7 @@ import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
 import com.expenseinterceptor.domain.model.Share
+import com.expenseinterceptor.domain.model.SplitShares
 import com.expenseinterceptor.domain.model.TransactionType
 import com.expenseinterceptor.domain.port.AppSettings
 import com.expenseinterceptor.domain.repository.ExpenseRepository
@@ -73,8 +74,8 @@ data class EditExpenseState(
 sealed interface TransactionsEvent {
   data class Message(val text: String) : TransactionsEvent
 
-  /** A transaction was deleted; the UI offers to undo. */
-  data class Deleted(val expense: Expense) : TransactionsEvent
+  /** Transactions were deleted; the UI offers to undo them all. */
+  data class Deleted(val expenses: List<Expense>) : TransactionsEvent
 }
 
 // The edit form's one-line setters are what push the count over the limit.
@@ -95,50 +96,57 @@ constructor(
   private val owedOnly = MutableStateFlow(false)
 
   // The totals follow the search, so "how much on Swiggy" is one search away.
-  val state: StateFlow<TransactionsState> =
+  val state: StateFlow<TransactionsState> = owedOnly.flatMapLatest(::view).whileShown()
+
+  /** The owed view whatever tab is open, so its page is already filled when it slides into view. */
+  val owedState: StateFlow<TransactionsState> = view(only = true).whileShown()
+
+  private fun view(only: Boolean): Flow<TransactionsState> =
     combine(
-        combine(period.range, owedOnly, ::Pair).flatMapLatest { (range, only) ->
-          // The owed view ignores the dates: money lent in February is still owed in March.
-          repository.observe(if (only) EVERYTHING else range).map { rows ->
-            Triple(
-              range,
-              only,
-              if (only) rows.filter { it.share != Share.MINE && it.share != Share.REFUND } else rows
-            )
-          }
-        },
-        period.range.flatMapLatest { repository.observe(period.previous(it)) },
-        query,
-        repository.observeOwed(),
-      ) { (range, only, all), previousRows, q, owed ->
-        val list = all.filter { it.matches(q) }
-        val before = previousRows.filter { it.matches(q) }
-        TransactionsState(
-          range = range,
-          rangeLabel = period.label(range),
-          title = period.title(range),
-          expenses = list,
-          summary = ExpenseSummary.of(list),
-          query = q,
-          owed = owed,
-          owedOnly = only,
-          categories = ExpenseSummary.byCategory(list),
-          previous =
-            if (only || before.isEmpty()) null
-            else
-              PreviousPeriod(period.title(period.previous(range)), ExpenseSummary.of(before).spent),
-          owedByPerson = if (only) ExpenseSummary.owedByPerson(list) else emptyList(),
-        )
-      }
-      .stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-        TransactionsState(
-          period.range.value,
-          period.label(period.range.value),
-          period.title(period.range.value)
-        ),
+      period.range.flatMapLatest { range ->
+        // The owed view ignores the dates: money lent in February is still owed in March.
+        repository.observe(if (only) EVERYTHING else range).map { rows ->
+          Triple(
+            range,
+            only,
+            if (only) rows.filter { it.share != Share.MINE && it.share != Share.REFUND } else rows
+          )
+        }
+      },
+      period.range.flatMapLatest { repository.observe(period.previous(it)) },
+      query,
+      repository.observeOwed(),
+    ) { (range, only, all), previousRows, q, owed ->
+      val list = all.filter { it.matches(q) }
+      val before = previousRows.filter { it.matches(q) }
+      TransactionsState(
+        range = range,
+        rangeLabel = period.label(range),
+        title = period.title(range),
+        expenses = list,
+        summary = ExpenseSummary.of(list),
+        query = q,
+        owed = owed,
+        owedOnly = only,
+        categories = ExpenseSummary.byCategory(list),
+        previous =
+          if (only || before.isEmpty()) null
+          else
+            PreviousPeriod(period.title(period.previous(range)), ExpenseSummary.of(before).spent),
+        owedByPerson = if (only) ExpenseSummary.owedByPerson(list) else emptyList(),
       )
+    }
+
+  private fun Flow<TransactionsState>.whileShown() =
+    stateIn(
+      viewModelScope,
+      SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+      TransactionsState(
+        period.range.value,
+        period.label(period.range.value),
+        period.title(period.range.value),
+      ),
+    )
 
   private val _editState = MutableStateFlow<EditExpenseState?>(null)
   val editState: StateFlow<EditExpenseState?> = _editState.asStateFlow()
@@ -146,17 +154,40 @@ constructor(
   private val _events = Channel<TransactionsEvent>(Channel.BUFFERED)
   val events: Flow<TransactionsEvent> = _events.receiveAsFlow()
 
+  private val _selection = MutableStateFlow<Set<Long>?>(null)
+  /** Ids picked for deletion, or null when the list is not being selected from. */
+  val selection: StateFlow<Set<Long>?> = _selection.asStateFlow()
+
+  fun startSelection(first: Long? = null) {
+    _selection.value = setOfNotNull(first)
+  }
+
+  fun toggleSelection(id: Long) =
+    _selection.update { it?.let { ids -> if (id in ids) ids - id else ids + id } }
+
+  /** Picks every listed transaction, or none when all are already picked. */
+  fun toggleSelectAll() {
+    val listed = state.value.expenses.mapTo(mutableSetOf()) { it.id }
+    _selection.update { it?.let { ids -> if (ids.containsAll(listed)) emptySet() else listed } }
+  }
+
+  fun endSelection() {
+    _selection.value = null
+  }
+
   fun search(text: String) {
     query.value = text
   }
 
   /** Shows every split, loan and repayment (true), or the normal month list (false). */
   fun showOwedOnly(only: Boolean) {
+    if (owedOnly.value != only) endSelection()
     owedOnly.value = only
   }
 
   /** Previous (-1) or next (+1) month. */
   fun shiftMonth(delta: Int) {
+    endSelection()
     owedOnly.value = false
     period.shiftMonth(delta)
   }
@@ -229,10 +260,11 @@ constructor(
       return
     }
     val myShare =
-      if (edit.share == Share.SPLIT) Share.parseOwnPart(edit.myShare, edit.original.amount)
+      if (edit.share == Share.SPLIT)
+        SplitShares.ownPart(edit.myShare, edit.person, edit.original.amount)
       else null
     if (edit.share == Share.SPLIT && myShare == null) {
-      _editState.value = edit.copy(error = "Your share must be from 0 up to the full amount")
+      _editState.value = edit.copy(error = SplitShares.error(edit.person))
       return
     }
     _editState.value = edit.copy(isSaving = true, error = null)
@@ -256,22 +288,35 @@ constructor(
     }
   }
 
-  fun deleteExpense(expense: Expense) {
+  fun deleteExpense(expense: Expense) = delete(listOf(expense))
+
+  /** Deletes the picked rows that are listed; a row hidden by the search is left alone. */
+  fun deleteSelected() {
+    val picked = _selection.value ?: return
+    endSelection()
+    delete(state.value.expenses.filter { it.id in picked })
+  }
+
+  private fun delete(expenses: List<Expense>) {
+    if (expenses.isEmpty()) return
     viewModelScope.launch {
-      repository.delete(expense.id)
-      _events.send(TransactionsEvent.Deleted(expense))
+      repository.delete(expenses.map { it.id })
+      _events.send(TransactionsEvent.Deleted(expenses))
     }
   }
 
-  /** Puts a deleted expense back (the Undo action). */
-  fun restore(expense: Expense) {
+  /** Puts deleted expenses back (the Undo action). */
+  fun restore(expenses: List<Expense>) {
     viewModelScope.launch {
-      repository.save(expense.copy(id = 0))
-      _events.send(TransactionsEvent.Message("Transaction restored"))
+      repository.restore(expenses)
+      val text =
+        if (expenses.size == 1) "Transaction restored" else "${expenses.size} transactions restored"
+      _events.send(TransactionsEvent.Message(text))
     }
   }
 
   fun deleteAllExpenses() {
+    endSelection()
     viewModelScope.launch {
       repository.deleteAll()
       _events.send(TransactionsEvent.Message("Deleted all expenses"))

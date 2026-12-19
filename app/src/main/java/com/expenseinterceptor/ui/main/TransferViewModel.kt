@@ -3,6 +3,7 @@ package com.expenseinterceptor.ui.main
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.expenseinterceptor.data.backup.FileBackup
 import com.expenseinterceptor.data.transfer.ExpenseExporter
 import com.expenseinterceptor.data.transfer.ExpenseImporter
 import com.expenseinterceptor.data.transfer.ExportFormat
@@ -45,6 +46,7 @@ constructor(
   private val exporter: ExpenseExporter,
   private val importer: ExpenseImporter,
   private val source: ImportSource,
+  private val backup: FileBackup,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow(TransferState())
@@ -92,6 +94,8 @@ constructor(
         } catch (e: POIXMLException) {
           importFailed(e)
         }
+      // Restored rows may name photos that are in the backup folder.
+      backup.restorePhotos()
       _events.send(TransferEvent.Message(message))
       _state.update { it.copy(isImporting = false) }
     }

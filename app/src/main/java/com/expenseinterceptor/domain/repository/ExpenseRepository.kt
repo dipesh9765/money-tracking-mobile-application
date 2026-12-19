@@ -17,6 +17,7 @@ sealed interface SaveResult {
 data class BulkSaveResult(val saved: Int, val skippedDuplicates: Int)
 
 /** Storage for expenses. The domain and presentation layers depend only on this interface. */
+@Suppress("TooManyFunctions")
 interface ExpenseRepository {
   fun observe(range: DateRange): Flow<List<Expense>>
 
@@ -35,7 +36,11 @@ interface ExpenseRepository {
 
   suspend fun update(expense: Expense)
 
-  suspend fun delete(id: Long)
+  /** Deletes all of [ids] in one step. */
+  suspend fun delete(ids: List<Long>)
+
+  /** Puts deleted expenses back with the ids they had. */
+  suspend fun restore(expenses: List<Expense>)
 
   suspend fun deleteAll()
 

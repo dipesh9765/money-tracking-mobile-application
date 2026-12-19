@@ -21,17 +21,25 @@ data class ExpenseSummary(val spent: Money, val received: Money, val count: Int)
      */
     fun owedByPerson(expenses: List<Expense>): List<PersonOwed> =
       expenses
-        .filter { it.owed != Money.ZERO }
-        .groupBy { it.person?.trim().orEmpty().lowercase() }
-        .map { (_, rows) ->
+        .flatMap(::owedParts)
+        .groupBy { (name, _) -> name.lowercase() }
+        .map { (_, parts) ->
           PersonOwed(
-            rows.firstNotNullOfOrNull { it.person?.trim()?.takeIf { name -> name.isNotEmpty() } }
-              ?: UNNAMED,
-            rows.fold(Money.ZERO) { sum, e -> sum + e.owed },
+            parts.firstOrNull { it.first.isNotEmpty() }?.first ?: UNNAMED,
+            parts.fold(Money.ZERO) { sum, (_, amount) -> sum + amount },
           )
         }
         .filter { it.amount != Money.ZERO }
         .sortedByDescending { it.amount }
+
+    /** Who owes what on one row. Anything the listed people do not cover has no name. */
+    private fun owedParts(expense: Expense): List<Pair<String, Money>> {
+      val people = expense.people
+      if (people.isEmpty()) return listOf(expense.person?.trim().orEmpty() to expense.owed)
+      val unpaid = people.filterNot { it.paid }.map { it.name.trim() to it.money }
+      val rest = unpaid.fold(expense.owed) { left, (_, amount) -> left - amount }
+      return unpaid + ("" to rest)
+    }
 
     const val UNNAMED = "No name"
 

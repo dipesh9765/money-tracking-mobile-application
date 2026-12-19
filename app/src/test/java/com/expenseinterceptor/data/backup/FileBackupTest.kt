@@ -4,6 +4,7 @@ import com.expenseinterceptor.data.transfer.CsvCodec
 import com.expenseinterceptor.support.FakeBackupSettings
 import com.expenseinterceptor.support.FakeBackupSink
 import com.expenseinterceptor.support.FakeExpenseRepository
+import com.expenseinterceptor.support.FakeReceiptFiles
 import com.expenseinterceptor.support.TestTime
 import com.expenseinterceptor.support.expense
 import java.io.ByteArrayInputStream
@@ -18,10 +19,11 @@ class FileBackupTest {
 
   private val csv = CsvCodec(TestTime.ZONE)
   private val sink = FakeBackupSink()
+  private val receipts = FakeReceiptFiles()
   private val rows = listOf(expense(merchant = "SWIGGY"), expense("40.00", merchant = "UBER"))
 
   private fun backup(settings: FakeBackupSettings, repo: FakeExpenseRepository) =
-    FileBackup(repo, csv, sink, settings, TestTime.CLOCK)
+    FileBackup(repo, csv, sink, settings, receipts, TestTime.CLOCK)
 
   @Test
   fun `without a folder nothing is written`() = runTest {
@@ -69,5 +71,29 @@ class FileBackupTest {
     sink.failWith = SecurityException()
     backup(settings, FakeExpenseRepository(rows)).run()
     assertTrue(settings.state.value.message!!.contains("Choose the folder again"))
+  }
+
+  @Test
+  fun `photos are copied beside the CSV and come back after a reinstall`() = runTest {
+    val name = "0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
+    receipts.file(name).writeText("picture")
+    val settings = FakeBackupSettings(folder = "content://tree")
+    val job = backup(settings, FakeExpenseRepository(listOf(expense().copy(photoPath = name))))
+    job.run()
+    assertEquals("picture", sink.files.getValue(name).decodeToString())
+    assertEquals("Backed up 1 transactions and 1 photos", settings.state.value.message)
+    val restored = csv.read(ByteArrayInputStream(sink.files.getValue(FileBackup.FILE_NAME)))
+    assertEquals(name, restored.expenses.single().photoPath)
+
+    receipts.file(name).delete()
+    job.restorePhotos()
+    assertEquals("picture", receipts.file(name).readText())
+  }
+
+  @Test
+  fun `a photo name from a file that the app could not have made is dropped`() = runTest {
+    val output = java.io.ByteArrayOutputStream()
+    csv.write(listOf(expense().copy(photoPath = "../shared_prefs/x.xml")), output)
+    assertNull(csv.read(ByteArrayInputStream(output.toByteArray())).expenses.single().photoPath)
   }
 }

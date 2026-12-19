@@ -15,6 +15,8 @@ data class RecurringPayment(
   val lastPaid: Long,
   /** When the next one is due, a month after the last one. */
   val nextExpected: Long,
+  /** The due day has passed and no payment has been recorded for it. */
+  val overdue: Boolean,
 )
 
 /**
@@ -35,17 +37,19 @@ object RecurringPayments {
   /** Monthly payments that are still going, soonest due first. [now] is epoch milliseconds. */
   fun detect(expenses: List<Expense>, now: Long): List<RecurringPayment> =
     expenses
-      .filter {
-        !it.isCredit &&
-          it.share != Share.LENT &&
-          !it.merchant.startsWith("Unknown", ignoreCase = true)
-      }
-      .groupBy { it.merchant.trim().lowercase() }
-      .mapNotNull { (_, rows) -> analyse(rows.sortedBy { it.timestamp }, now) }
+      .filter { !it.isCredit && it.share != Share.LENT }
+      .mapNotNull { row -> payee(row)?.let { it to row } }
+      .groupBy({ it.first.lowercase() }, { it })
+      .mapNotNull { (_, rows) -> analyse(rows.sortedBy { it.second.timestamp }, now) }
       .sortedBy { it.nextExpected }
 
-  private fun analyse(rows: List<Expense>, now: Long): RecurringPayment? {
-    if (rows.size < MIN_PAYMENTS) return null
+  /** Who was paid: the merchant, or the title where the merchant names no one. */
+  private fun payee(row: Expense): String? =
+    listOfNotNull(row.merchant, row.title).firstOrNull(SmsParser::namesAPayee)?.trim()
+
+  private fun analyse(named: List<Pair<String, Expense>>, now: Long): RecurringPayment? {
+    if (named.size < MIN_PAYMENTS) return null
+    val rows = named.map { it.second }
     val typical = rows.map { it.amount.minor }.sorted()[rows.size / 2]
     // Within a tenth of the usual amount, for at least three payments in four.
     val steady = rows.count { abs(it.amount.minor - typical) * SAME_AMOUNT_TENTH <= typical }
@@ -56,12 +60,14 @@ object RecurringPayments {
     val stopped = now - last.timestamp > 2 * gap * DAY_MILLIS
     val uneven = steady * STEADY_DENOMINATOR < rows.size * STEADY_NUMERATOR
     if (uneven || stopped || gap !in MIN_GAP_DAYS..MAX_GAP_DAYS) return null
+    val nextExpected = last.timestamp + gap * DAY_MILLIS
     return RecurringPayment(
-      merchant = last.merchant.ifBlank { SmsParser.UNKNOWN_MERCHANT },
+      merchant = named.last().first,
       amount = Money.ofMinor(typical),
       count = rows.size,
       lastPaid = last.timestamp,
-      nextExpected = last.timestamp + gap * DAY_MILLIS,
+      nextExpected = nextExpected,
+      overdue = now - nextExpected >= DAY_MILLIS,
     )
   }
 }

@@ -137,9 +137,18 @@ class SmsParser @Inject constructor() {
   companion object {
     const val UNKNOWN_MERCHANT = "Unknown Merchant"
 
-    /** False for blanks and the placeholder, which stand for many different payees. */
-    fun namesAPayee(merchant: String): Boolean =
-      merchant.isNotBlank() && !merchant.trim().equals(UNKNOWN_MERCHANT, ignoreCase = true)
+    /**
+     * False for blanks, the placeholder and a bare amount such as "Rs 55.00" (which older imports
+     * stored as the merchant). All of them stand for many different payees.
+     */
+    fun namesAPayee(merchant: String): Boolean {
+      val name = merchant.trim()
+      return name.isNotEmpty() &&
+        !name.equals(UNKNOWN_MERCHANT, ignoreCase = true) &&
+        !BARE_AMOUNT.matches(name)
+    }
+
+    private val BARE_AMOUNT = Regex("""(rs\.?|inr|₹)\s*[0-9][0-9,.]*""", RegexOption.IGNORE_CASE)
 
     const val UNKNOWN_BANK = "Unknown Bank"
 

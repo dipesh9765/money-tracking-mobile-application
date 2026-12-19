@@ -26,7 +26,10 @@ class RoomExpenseRepository @Inject constructor(private val dao: ExpenseDao) : E
   override suspend fun list(range: DateRange): List<Expense> =
     dao.listRange(range.startMillis, range.endExclusiveMillis).map { it.toDomain() }
 
-  override fun observeOwed(): Flow<Money> = dao.observeOwedMinor().map(Money::ofMinor)
+  override fun observeOwed(): Flow<Money> =
+    dao.observeShared().map { rows ->
+      rows.fold(Money.ZERO) { sum, row -> sum + row.toDomain().owed }
+    }
 
   override suspend fun save(expense: Expense): SaveResult {
     val id = dao.insert(expense.toEntity())
@@ -41,7 +44,10 @@ class RoomExpenseRepository @Inject constructor(private val dao: ExpenseDao) : E
 
   override suspend fun update(expense: Expense) = dao.update(expense.toEntity())
 
-  override suspend fun delete(id: Long) = dao.deleteById(id)
+  override suspend fun delete(ids: List<Long>) = dao.deleteByIds(ids.chunked(SQLITE_VARIABLE_LIMIT))
+
+  override suspend fun restore(expenses: List<Expense>) =
+    dao.insertAll(expenses.map { it.toEntity() })
 
   override suspend fun deleteAll() = dao.deleteAll()
 
