@@ -1,11 +1,11 @@
 package com.expenseinterceptor
 
 import android.app.Application
+import com.expenseinterceptor.data.receipts.Receipts
 import com.expenseinterceptor.domain.model.DateRange
 import com.expenseinterceptor.domain.port.BackupScheduler
 import com.expenseinterceptor.domain.repository.ExpenseRepository
 import com.expenseinterceptor.notification.AndroidExpenseNotifier
-import com.expenseinterceptor.ui.components.Receipts
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope

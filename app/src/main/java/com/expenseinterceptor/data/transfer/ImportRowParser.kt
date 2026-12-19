@@ -1,5 +1,6 @@
 package com.expenseinterceptor.data.transfer
 
+import com.expenseinterceptor.data.receipts.Receipts
 import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.model.ExpenseCategory
 import com.expenseinterceptor.domain.model.Money
@@ -27,6 +28,7 @@ data class RawRow(
   val note: String = "",
   val latitude: String = "",
   val longitude: String = "",
+  val photo: String = "",
 )
 
 /**
@@ -87,6 +89,7 @@ class ImportRowParser(private val zone: ZoneId) {
         person = clean(row.person).ifBlank { null },
         account = clean(row.account).ifBlank { null },
         note = clean(row.note).ifBlank { null },
+        photoPath = row.photo.trim().takeIf(Receipts::isName),
         latitude = coordinate(row.latitude, MAX_LATITUDE),
         longitude = coordinate(row.longitude, MAX_LONGITUDE),
       )

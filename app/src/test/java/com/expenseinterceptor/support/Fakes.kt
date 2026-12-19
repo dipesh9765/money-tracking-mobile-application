@@ -21,6 +21,7 @@ import com.expenseinterceptor.domain.port.GeoPoint
 import com.expenseinterceptor.domain.port.LocationProvider
 import com.expenseinterceptor.domain.port.PdfReportWriter
 import com.expenseinterceptor.domain.port.RawSms
+import com.expenseinterceptor.domain.port.ReceiptFiles
 import com.expenseinterceptor.domain.port.SenderSettings
 import com.expenseinterceptor.domain.port.SmsInbox
 import com.expenseinterceptor.domain.repository.BulkSaveResult
@@ -28,8 +29,11 @@ import com.expenseinterceptor.domain.repository.ExpenseRepository
 import com.expenseinterceptor.domain.repository.SaveResult
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -144,8 +148,12 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     rows.value = rows.value.map { if (it.id == expense.id) expense else it }
   }
 
-  override suspend fun delete(id: Long) {
-    rows.value = rows.value.filterNot { it.id == id }
+  override suspend fun delete(ids: List<Long>) {
+    rows.value = rows.value.filterNot { it.id in ids }
+  }
+
+  override suspend fun restore(expenses: List<Expense>) {
+    rows.value += expenses.filter { e -> rows.value.none { it.id == e.id } }
   }
 
   override suspend fun deleteAll() {
@@ -255,10 +263,27 @@ class FakeBackupSink : BackupSink {
   val files = mutableMapOf<String, ByteArray>()
   var failWith: Exception? = null
 
-  override fun write(folderUri: String, fileName: String, writer: (OutputStream) -> Unit) {
+  override fun write(
+    folderUri: String,
+    fileName: String,
+    mimeType: String,
+    writer: (OutputStream) -> Unit,
+  ) {
     failWith?.let { throw it }
     files[fileName] = ByteArrayOutputStream().also(writer).toByteArray()
   }
+
+  override fun sizes(folderUri: String): Map<String, Long> =
+    files.mapValues { it.value.size.toLong() }
+
+  override fun read(folderUri: String, fileName: String, reader: (InputStream) -> Unit) {
+    reader(files.getValue(fileName).inputStream())
+  }
+}
+
+class FakeReceiptFiles(private val folder: File = Files.createTempDirectory("receipts").toFile()) :
+  ReceiptFiles {
+  override fun file(name: String): File = File(folder, name)
 }
 
 class FakeBackupScheduler : BackupScheduler {

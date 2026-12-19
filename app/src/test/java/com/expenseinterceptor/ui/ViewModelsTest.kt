@@ -1,6 +1,7 @@
 package com.expenseinterceptor.ui
 
 import app.cash.turbine.test
+import com.expenseinterceptor.data.backup.FileBackup
 import com.expenseinterceptor.data.transfer.CsvCodec
 import com.expenseinterceptor.data.transfer.ExcelCodec
 import com.expenseinterceptor.data.transfer.ExpenseExporter
@@ -17,11 +18,14 @@ import com.expenseinterceptor.domain.sms.SmsParser
 import com.expenseinterceptor.domain.usecase.SaveScannedTransactions
 import com.expenseinterceptor.domain.usecase.ScanSmsInbox
 import com.expenseinterceptor.support.FakeAppSettings
+import com.expenseinterceptor.support.FakeBackupSettings
+import com.expenseinterceptor.support.FakeBackupSink
 import com.expenseinterceptor.support.FakeExpenseRepository
 import com.expenseinterceptor.support.FakeExportFileStore
 import com.expenseinterceptor.support.FakeImportSource
 import com.expenseinterceptor.support.FakeLocation
 import com.expenseinterceptor.support.FakePdfWriter
+import com.expenseinterceptor.support.FakeReceiptFiles
 import com.expenseinterceptor.support.FakeSenderSettings
 import com.expenseinterceptor.support.FakeSmsInbox
 import com.expenseinterceptor.support.MainDispatcherRule
@@ -285,13 +289,59 @@ class ViewModelsTest {
       vm.events.test {
         vm.deleteExpense(target)
         val event = awaitItem() as TransactionsEvent.Deleted
-        assertEquals(target, event.expense)
+        assertEquals(listOf(target), event.expenses)
         assertTrue(repo.all.isEmpty())
 
-        vm.restore(event.expense)
+        vm.restore(event.expenses)
         assertEquals(TransactionsEvent.Message("Transaction restored"), awaitItem())
       }
       assertEquals("KEEP", repo.all.single().merchant)
+    }
+
+  @Test
+  fun `deleting a selection removes only listed rows and undo restores them with their ids`() =
+    runTest(main.dispatcher) {
+      val repo =
+        FakeExpenseRepository(
+          listOf(expense(merchant = "A"), expense(merchant = "B"), expense(merchant = "HIDDEN"))
+        )
+      val vm = transactions(repo)
+      backgroundScope.launch { vm.state.collect {} }
+      testScheduler.advanceUntilIdle()
+      val before = repo.all
+
+      vm.startSelection()
+      vm.toggleSelectAll()
+      assertEquals(before.map { it.id }.toSet(), vm.selection.value)
+      vm.toggleSelectAll()
+      assertEquals(emptySet<Long>(), vm.selection.value)
+      vm.toggleSelectAll()
+      // The search now hides one picked row.
+      vm.search("A")
+      testScheduler.advanceUntilIdle()
+      vm.events.test {
+        vm.deleteSelected()
+        val event = awaitItem() as TransactionsEvent.Deleted
+        assertEquals(listOf("A"), event.expenses.map { it.merchant })
+        assertNull(vm.selection.value)
+        assertEquals(listOf("B", "HIDDEN"), repo.all.map { it.merchant })
+
+        vm.restore(event.expenses)
+        assertEquals(TransactionsEvent.Message("Transaction restored"), awaitItem())
+      }
+      assertEquals(before.toSet(), repo.all.toSet())
+    }
+
+  @Test
+  fun `changing the month or the view drops the selection`() =
+    runTest(main.dispatcher) {
+      val vm = transactions(FakeExpenseRepository(listOf(expense())))
+      vm.startSelection(1)
+      vm.shiftMonth(-1)
+      assertNull(vm.selection.value)
+      vm.startSelection()
+      vm.showOwedOnly(true)
+      assertNull(vm.selection.value)
     }
 
   @Test
@@ -318,6 +368,14 @@ class ViewModelsTest {
       ExpenseExporter(csv, excel, FakePdfWriter(), FakeExportFileStore()),
       ExpenseImporter(csv, excel, repo),
       source,
+      FileBackup(
+        repo,
+        csv,
+        FakeBackupSink(),
+        FakeBackupSettings(),
+        FakeReceiptFiles(),
+        TestTime.CLOCK
+      ),
     )
 
   @Test

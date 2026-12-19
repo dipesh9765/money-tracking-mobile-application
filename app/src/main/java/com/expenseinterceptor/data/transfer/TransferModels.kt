@@ -23,6 +23,7 @@ object TransferFormat {
       "Note",
       "Latitude",
       "Longitude",
+      "Photo",
     )
 
   /** Files written before bank and type were exported only have these columns. */
@@ -46,6 +47,7 @@ object TransferFormat {
     const val NOTE = 12
     const val LATITUDE = 13
     const val LONGITUDE = 14
+    const val PHOTO = 15
   }
 
   const val MAX_FIELD_LENGTH = 2_000

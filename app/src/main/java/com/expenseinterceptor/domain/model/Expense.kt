@@ -80,6 +80,10 @@ data class Expense(
   val latitude: Double? = null,
   val longitude: Double? = null,
 ) {
+  /** The people in a split, when they were listed one by one. */
+  val people: List<PersonShare>
+    get() = if (share == Share.SPLIT) SplitShares.decode(person) else emptyList()
+
   val hasLocation: Boolean
     get() = latitude != null && longitude != null
 
@@ -112,7 +116,8 @@ data class Expense(
       when (share) {
         Share.MINE,
         Share.REFUND -> Money.ZERO
-        Share.SPLIT -> amount - counted
+        Share.SPLIT ->
+          people.filter { it.paid }.fold(amount - counted) { left, part -> left - part.money }
         Share.LENT -> amount
         Share.REPAYMENT -> -amount
       }

@@ -34,17 +34,9 @@ abstract class ExpenseDao {
   )
   abstract suspend fun listRange(startMillis: Long, endExclusiveMillis: Long): List<ExpenseEntity>
 
-  /** Splits and loans less repayments, in paise. A split with no stored part counts as all mine. */
-  @Query(
-    """
-    SELECT COALESCE(SUM(CASE share
-      WHEN 'SPLIT' THEN amountMinor - COALESCE(myShareMinor, amountMinor)
-      WHEN 'LENT' THEN amountMinor
-      WHEN 'REPAYMENT' THEN -amountMinor
-      ELSE 0 END), 0) FROM expenses
-    """
-  )
-  abstract fun observeOwedMinor(): Flow<Long>
+  /** Every row that changes what others owe. Parts marked paid are only known after decoding. */
+  @Query("SELECT * FROM expenses WHERE share IN ('SPLIT', 'LENT', 'REPAYMENT')")
+  abstract fun observeShared(): Flow<List<ExpenseEntity>>
 
   /** The category last given to [merchant] (any letter case), ignoring unsorted scan rows. */
   @Query(
@@ -76,7 +68,17 @@ abstract class ExpenseDao {
 
   @Update abstract suspend fun update(expense: ExpenseEntity)
 
-  @Query("DELETE FROM expenses WHERE id = :id") abstract suspend fun deleteById(id: Long)
+  @Query("DELETE FROM expenses WHERE id IN (:ids)")
+  abstract suspend fun deleteChunk(ids: List<Long>)
+
+  @Transaction
+  open suspend fun deleteByIds(chunks: List<List<Long>>) {
+    for (chunk in chunks) deleteChunk(chunk)
+  }
+
+  /** A row whose SMS was saved again since it was deleted is left as it is. */
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  abstract suspend fun insertAll(expenses: List<ExpenseEntity>)
 
   @Query("DELETE FROM expenses") abstract suspend fun deleteAll()
 

@@ -9,6 +9,7 @@ import com.expenseinterceptor.domain.sms.SmsParser
 import com.expenseinterceptor.support.TestTime
 import com.expenseinterceptor.support.expense
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +90,21 @@ class NewFeaturesLogicTest {
     assertEquals(3, netflix.count)
     // gaps were 31 and 28 days; the larger middle one is used
     assertEquals(TestTime.millis(2026, 3, 5) + 31 * 86_400_000L, netflix.nextExpected)
+  }
+
+  @Test
+  fun `an amount stored as the merchant is named by its title, or left out`() {
+    val sip = monthly("Rs 2100.00", "2100.00", 1, 2, 3).map { it.copy(title = "sip") }
+    val untitled = monthly("Rs 55.00", "55.00", 1, 2, 3)
+    val found = RecurringPayments.detect(sip + untitled, TestTime.millis(2026, 3, 20))
+    assertEquals(listOf("sip"), found.map { it.merchant })
+    assertFalse(found.single().overdue)
+  }
+
+  @Test
+  fun `a due day that has passed is marked overdue`() {
+    val rows = monthly("NETFLIX", "649.00", 1, 2, 3)
+    assertTrue(RecurringPayments.detect(rows, TestTime.millis(2026, 4, 20)).single().overdue)
   }
 
   @Test

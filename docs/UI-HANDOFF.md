@@ -1,60 +1,45 @@
-## Handoff spec: Home, add sheet and edit sheet
+## Handoff spec: tabs, transaction list and sheets
 
 ### Overview
-Home answers "what did I spend this month and who owes me". The add sheet records a transaction by
-hand; the same pieces make the edit sheet. Platform: Android, Jetpack Compose, Material 3.
+The Transactions tab answers "what did I spend this month and who owes me". Platform: Android,
+Jetpack Compose, Material 3.
 
 ### Layout
-Single column, 16 dp outer margin on cards and the bar, 24 dp inset on text. Home scrolls as one
-list: figure block, owed banner, then day groups with sticky day headers. The top bar hides on
-scroll down and returns on scroll up. The floating bar stays at the bottom and rides above the
-keyboard.
-
-### Design tokens used
-| Token | Value | Usage |
-| --- | --- | --- |
-| `primary` | `#4F46E5` light, `#A5A1FF` dark | Add button, save button, selected segment |
-| `tertiary` / `tertiaryContainer` | amber text and tint | Owed banner, split and lent labels, owed hint |
-| `creditColor()` | `#15803D` / `#4ADE80` | Money in, with a plus sign |
-| `floatingBarColor()` | `#111827` / `#2C323D` | Bottom bar |
-| `categoryStyle(category)` | tint and ink pair | Icon tile, chip, category bar segment |
-| `displayMedium` | system sans, medium, tabular digits | The Spent figure |
-| `titleMedium` | 16 sp medium, tabular digits | Row amounts, banner amount |
-| shapes | 8, 12, 16, 24, 28 dp | Chips, fields, banner, dialogs, sheets and pill buttons |
+Bottom bar with four tabs. Each tab has a large title that shrinks on scroll. Content is grouped in
+rounded cards, 16 dp from the screen edge. Transactions tab, top to bottom: search field, Spent card
+(month arrows), category card, owed card, one card per day under a pinned day name. The add button
+floats bottom right.
 
 ### Components
-| Component | Variant | Notes |
-| --- | --- | --- |
-| Month pager | Top bar title | Chevrons move one month; the label opens "Choose dates" (two date pickers) |
-| Figure block | Spent, count, received | Received appears only when above zero |
-| Category bar | 10 dp, one segment per category | Segment width is the share, minimum 2%; legend shows the top three with percent |
-| Owed banner | Closed, open | Shown when owed is above zero or the owed view is on; tap toggles the owed view |
-| Expense row | Normal, credit, split, lent, repayment | Icon tile, merchant (or title), "Category, time", amount; amber label for non-own rows |
-| Floating bar | Search field plus round add button | Placeholder "Search merchant, bank or category"; clear button when text is present |
-| Add / edit sheet | Full height, modal | Large amount, merchant, category chips, Mine / Split / Lent (or Mine / Repayment for credits), your share, hint, save pill |
+| Component | Notes |
+| --- | --- |
+| Spent card | Arrows move one month; the month name opens "Choose dates" |
+| Category card | One segment per category, minimum 2%; the top three named with percent |
+| Owed card | Shown when owed is above zero; opens the Owed tab |
+| Transaction row | Icon tile, merchant or title, "Category, time", amount; amber label for non-own rows |
+| Selection bar | Replaces the tabs: "Delete (N)"; the title bar shows "N selected", Cancel, Select all |
+| Add / edit sheet | Large amount, merchant, category chips, Counts as, save button; edit has "Delete transaction" |
 
 ### States and interactions
-| Element | State | Behavior |
+| Element | Action | Behavior |
 | --- | --- | --- |
-| Expense row | Tap | Opens the edit sheet |
-| Expense row | Swipe left | Deletes, snackbar offers Undo |
-| Owed banner | Tap | Lists every split, loan and repayment from all dates; banner text says so and shows "Show all" |
-| Month chevron | Tap | Previous or next whole month; leaves the owed view |
-| Save | Saving | Label "Saving...", button disabled, spinner |
-| Share field | Invalid | Message "Your share must be from 0 up to the full amount" |
+| Row | Tap | Edit sheet; while selecting, picks or unpicks |
+| Row | Press and hold | Starts selecting with this row |
+| Row | Swipe left | Uncovers Delete; nothing is deleted until it is tapped |
+| Delete (N) | Tap | Asks first, then deletes; only rows currently listed |
+| Any delete | After | "Undo" bar; a newer delete replaces it |
+| Back | Press | Leaves selection, then a pushed screen, then returns to Transactions |
 
-### Content
-- Empty list: title "No transactions in this period", one line of help, "Add a transaction".
-- Empty search: "Nothing matches your search", "Clear the search or widen the dates."
-- Long merchant names: one line, ellipsis.
-- Large text: rows grow; the save button has a minimum height of 56 dp, not a fixed one.
+### Vibration
+Press and hold, pick, unpick, swipe open, delete, save, a save error, switches, tab change, month
+arrows and the add button. Uses `LocalHapticFeedback`; some older phones ignore some types.
 
 ### Motion
-Platform defaults only: sheet slide, swipe reveal, snackbar. No decorative animation.
+Bars are blurred glass over the content (`ui/components/Glass.kt`). Tabs slide past each other with one highlight moving along the bar, pushed screens slide, rows animate when added or removed.
 
 ### Accessibility
-- Credits carry a plus sign as well as green. Amber labels carry text.
+- Each row has a "Delete" accessibility action, so swiping is not required.
+- Selected state is announced while selecting.
+- Credits carry a plus sign as well as green.
 - Icon-only buttons have descriptions: "Previous month", "Next month", "Share or export",
-  "More options", "Add transaction", "Clear search".
-- Focus order on the sheet follows reading order: amount, merchant, category, counts as, share, title, save.
-- Category icons are decorative; the category name is always in the row text.
+  "Add transaction", "Clear search", "Delete", "Back".

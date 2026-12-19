@@ -143,7 +143,7 @@ class RoomTest {
     val stored = repo.list(march).single()
     repo.update(stored.copy(category = "Travel"))
     assertEquals("Travel", repo.list(march).single().category)
-    repo.delete(stored.id)
+    repo.delete(listOf(stored.id))
     assertTrue(repo.list(march).isEmpty())
     repo.save(expense())
     repo.deleteAll()

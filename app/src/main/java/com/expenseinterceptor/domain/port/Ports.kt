@@ -3,6 +3,8 @@ package com.expenseinterceptor.domain.port
 import com.expenseinterceptor.domain.model.DateRange
 import com.expenseinterceptor.domain.model.Expense
 import com.expenseinterceptor.domain.sms.ParsedTransaction
+import java.io.File
+import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -131,7 +133,18 @@ interface BackupSettings {
 /** Writes the backup into a folder the user chose. Android-only, so kept behind a port. */
 interface BackupSink {
   /** Replaces [fileName] in the folder at [folderUri]. Throws [java.io.IOException] on failure. */
-  fun write(folderUri: String, fileName: String, writer: (OutputStream) -> Unit)
+  fun write(folderUri: String, fileName: String, mimeType: String, writer: (OutputStream) -> Unit)
+
+  /** The files in the folder, by name, with their sizes in bytes. */
+  fun sizes(folderUri: String): Map<String, Long>
+
+  /** Reads [fileName] from the folder. Throws [java.io.IOException] if it cannot be opened. */
+  fun read(folderUri: String, fileName: String, reader: (InputStream) -> Unit)
+}
+
+/** Where receipt photos are kept inside the app. */
+interface ReceiptFiles {
+  fun file(name: String): File
 }
 
 /** Makes sure the daily backup job is queued. Does nothing until a folder has been chosen. */
